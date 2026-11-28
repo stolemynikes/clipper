@@ -24,6 +24,7 @@ export type Change = {
   wideGame?: boolean; // whole stream picture under the cam on blur, any streamer (study: 3/13 top clipper Shorts); cam scene only
   coldOpen?: boolean; // 1-2.5 s of the payoff first, then the clip from the start (crossfade); a required in-video disclosure is burned on the teaser too
   jumpCut?: boolean; // cut mid-clip pauses: no speech AND quiet game sound (-32 dB); never in the disclosure seconds or the payoff
+  pauseCut?: boolean; // cut every word gap >= 1 s (music or game sound too) and the tail after the last word; same protections as jumpCut
   followFace?: boolean; // fullcam crop pans with the person (IRL / just chatting walks out of a fixed crop); single face only
   gameCrop?: Record<string, Rect & { fit?: 'stack' }>; // per streamer: game part under the cam (cam scene only); other streamers' clips skip the test
   funWeights?: Record<string, number>; // fun-signal weights for the score; tested on the study clips with real views, not by the judge // length: build-up before the peak, longest cut (campaign maxSec still caps)
@@ -135,6 +136,9 @@ export function seedProposals(cur: { per: number; style: CaptionStyle; weeklyPer
   add({ id: 'follow-face', title: 'Picture follows the streamer', why: 'In 223 of 929 clips the camera is the whole scene; when the streamer moves, a fixed crop cuts them off.', change: { followFace: true } });
   add({ id: 'cold-open', title: 'Show the payoff first', why: 'A second of the funny part before the build-up gives a reason to keep watching. 0 of 16 top clips we studied do it, so it is a test.', change: { coldOpen: true } });
   add({ id: 'jump-cut', title: 'Cut the quiet pauses', why: 'Nov 27 measure (12 top gaming Shorts vs 12 of ours): our longest silent gap is 5.5 s (median), theirs 3.0 s. 14 of our last 34 clips have a pause with no talking and quiet game sound.', change: { jumpCut: true } });
+  // Nov 28 study (231 study clips, docs/practice-calibration.md): pauses per minute, not loud background, split top from rest.
+  const pauseWhy = 'Nov 28 study of 231 clips with views: top clips have 2.9 pauses of 1 s+ per minute, the rest 6.3 (longest pause 1.5 vs 2.4 s). Now only silent pauses are cut, pauses with music stay.';
+  add({ id: 'pause-cut', title: 'Cut every pause of 1 s or more', why: pauseWhy, change: { pauseCut: true } });
   add({ id: 'sfx-captions', title: 'Show *LAUGHS* and *SCREAMS*', why: 'Top clippers write reaction sounds in the captions, so muted viewers get the moment too.', change: { sfxCaptions: true } });
   add({ id: 'speaker-colors', title: 'Caption colour per speaker', why: 'With 2+ people on screen each speaker gets a colour (main speaker white), so viewers follow who talks.', change: { speakerColors: true } });
   // Podcasts and shows: the same tests on their own clips, since what works for a stream may not for a talk clip.
@@ -143,6 +147,7 @@ export function seedProposals(cur: { per: number; style: CaptionStyle; weeklyPer
   t('hook-title', 'Title on screen, key word yellow', 'Most top clipper Shorts keep a title on screen with the payoff word coloured.', { hookTitle: true }, 'talk');
   t('sfx-captions', 'Show *LAUGHS* and *SCREAMS*', 'Reaction sounds in the captions, so muted viewers get the moment too.', { sfxCaptions: true }, 'talk');
   t('speaker-colors', 'Caption colour per speaker', 'Each speaker gets a colour (main speaker white), so viewers follow who talks.', { speakerColors: true }, 'talk');
+  t('pause-cut', 'Cut every pause of 1 s or more', pauseWhy, { pauseCut: true }, 'talk');
   t('captions-lower', 'Captions 150 px lower', 'Lower captions cover less of the faces; still above the app buttons.', { captionShift: 150 }, 'talk');
   for (const s of (['pop', 'clean'] as CaptionStyle[]).filter((x) => x !== cur.style)) t(`style-${s}`, `Caption style "${s}"`, `Test the ${s} caption look against the current "${cur.style}".`, { captionStyle: s }, 'talk');
   // Length for podcasts and music (music has no captions to test).

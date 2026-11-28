@@ -145,6 +145,8 @@ test('jumpCuts: only quiet word gaps, padded, not in disclosure or payoff; parse
   assert.deepEqual(jumpCuts(w, q, 0, [9, 10]), [[1.2, 2.8], [4.2, 5.8], [8.2, 9], [10, 11.8]]); // payoff 9..10 kept
   assert.deepEqual(jumpCuts(w, q, 3, [9, 10]), [[4.2, 5.8], [8.2, 9], [10, 11.8]]); // nothing cut in the disclosure seconds
   assert.deepEqual(jumpCuts(w, [[4, 4.3]], 0, [99, 99]), []); // loud game in the gap: no cut
+  assert.deepEqual(jumpCuts(w, [[0, 16]], 0, [9, 10], 1, 0.2, 16), [[1.2, 2.8], [4.2, 5.8], [8.2, 9], [10, 11.8], [13.6, 16]]); // pause cut: any sound, plus the tail
+  assert.deepEqual(jumpCuts(w, [[0, 13.5]], 0, [99, 99], 1, 0.2, 13.5).at(-1), [8.2, 11.8]); // tail under 1 s stays
   const a = jumpCutArgs('in.mp4', 'out.mp4', [[1.2, 2.8]], 'libx264');
   assert.ok(a.includes("select='not(between(t,1.2,2.8))',setpts=N/FRAME_RATE/TB"));
 });

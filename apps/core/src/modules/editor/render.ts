@@ -223,9 +223,11 @@ export function parseSilence(out: string, dur: number): [number, number][] {
 
 /** Spans to cut: a gap between words (no speech) that is also quiet (no loud game sound). Padded so word edges stay;
  *  never before `from` (disclosure) and never inside `protect` (the payoff). */
-export function jumpCuts(words: { s: number; e: number }[], quiet: [number, number][], from: number, protect: [number, number], minGap = 0.8, pad = 0.2): [number, number][] {
+export function jumpCuts(words: { s: number; e: number }[], quiet: [number, number][], from: number, protect: [number, number], minGap = 0.8, pad = 0.2, end?: number): [number, number][] {
   const gaps: [number, number][] = [];
   for (let i = 1; i < words.length; i++) if (words[i].s - words[i - 1].e >= minGap) gaps.push([words[i - 1].e + pad, words[i].s - pad]);
+  const last = words.at(-1)?.e;
+  if (end !== undefined && last !== undefined && end - last >= minGap) gaps.push([last + 0.6, end]); // tail after the last word; 0.6 s so the clip does not end mid-breath
   const cuts: [number, number][] = [];
   for (const [ga, gb] of gaps) for (const [qa, qb] of quiet) {
     const a = Math.max(ga, qa, from), b = Math.min(gb, qb);

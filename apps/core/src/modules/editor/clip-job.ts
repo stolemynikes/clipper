@@ -264,10 +264,12 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
     await runCmd('ffmpeg', coldOpenArgs(out, 'cold.mp4', teaser!, hw?.encoder ?? 'libx264', 0.3, ad), { cwd: dir }); renameSync(join(dir, 'cold.mp4'), join(dir, out));
   };
   // Jump cut on the rendered clip: true when something was cut. Burned-in disclosure seconds and the payoff stay whole.
-  const cutQuiet = async (out: string) => {
-    const quiet = parseSilence(await runCmd('ffmpeg', ['-hide_banner', '-nostats', '-loglevel', 'error', '-i', out, '-vn', '-af', SILENCE_AF, '-f', 'null', '-'], { cwd: dir }), durationSec);
+  // all: pause cut (Nov 28 study) cuts every word gap of 1 s or more, music or game sound too, plus the tail after the last word.
+  const cutQuiet = async (out: string, all = false) => {
+    const quiet: [number, number][] = all ? [[0, durationSec]] : parseSilence(await runCmd('ffmpeg', ['-hide_banner', '-nostats', '-loglevel', 'error', '-i', out, '-vn', '-af', SILENCE_AF, '-f', 'null', '-'], { cwd: dir }), durationSec);
     const inVideo = (cfg.campaign?.disclosureInVideo ?? settings.clip.disclosureInVideo) && disclosure, pk = peakRel - lead;
-    const cuts = jumpCuts(words, quiet, inVideo ? settings.clip.disclosureSec : 0, [pk - 0.5, pk + 3]);
+    const cuts = all ? jumpCuts(words, quiet, inVideo ? settings.clip.disclosureSec : 0, [pk - 0.5, pk + 3], 1, 0.2, durationSec)
+      : jumpCuts(words, quiet, inVideo ? settings.clip.disclosureSec : 0, [pk - 0.5, pk + 3]);
     if (!cuts.length) return false;
     await runCmd('ffmpeg', jumpCutArgs(out, 'cut.mp4', cuts, hw?.encoder ?? 'libx264'), { cwd: dir }); renameSync(join(dir, 'cut.mp4'), join(dir, out));
     log.info(`${out}: ${cuts.length} quiet pause(s) cut, ${cuts.reduce((t, [a, b]) => t + b - a, 0).toFixed(1)} s`);
@@ -331,7 +333,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
     layout = next;
     await encode(liveOut, live);
   }
-  if (live.jumpCut && !(live.coldOpen && teaser)) await cutQuiet(liveOut); // shortcut: jump cut and cold open never together (teaser times would shift), combine when both win
+  if ((live.jumpCut || live.pauseCut) && !(live.coldOpen && teaser)) await cutQuiet(liveOut, !!live.pauseCut); // shortcut: jump cut and cold open never together (teaser times would shift), combine when both win
   if (live.coldOpen && teaser) await openCold(liveOut); // owner-accepted cold open
   // Practice A/B: same moment again with the proposal on top of the live template; the judge compares the two.
   // Every testing proposal gets its own encode of this one download + transcript: several proposals per night instead of one.
@@ -339,7 +341,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
     if (!isLength(p.change)) {
       const f = `${pre}${p.id}.mp4`;
       await encode(f, { ...live, ...p.change });
-      if (p.change.jumpCut && !await cutQuiet(f)) { rmSync(join(dir, f), { force: true }); run.splice(run.indexOf(p), 1); log.info(`${p.id}: no quiet pause here, skipped`); continue; }
+      if ((p.change.jumpCut || p.change.pauseCut) && !await cutQuiet(f, !!p.change.pauseCut)) { rmSync(join(dir, f), { force: true }); run.splice(run.indexOf(p), 1); log.info(`${p.id}: no quiet pause here, skipped`); continue; }
       if (p.change.coldOpen || live.coldOpen && teaser) await openCold(f);
       continue;
     }
