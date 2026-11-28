@@ -99,3 +99,19 @@ Measured on the stems of live vs. duck render (RMS per 0.1 s, speech = voice ste
 **kaicenat gameCrop:** not measured. The streamer has no active campaign, so the proof render stops on the hard rule, and no rendered kaicenat clip is left on disk. Measure once a campaign is active again.
 
 **IRL layout (Nov 28):** on 913 (lacy IRL) a small face (w 0.105, under FULLCAM_FACE_W) was taken for a webcam overlay, so the head showed twice. `handheld()` in `workers/face_track.py` now checks motion around the face: a webcam room moves 3-13, an IRL street 20-33 (threshold 15, and at least 0.7x the frame median). IRL now gets fullcam, or the group crop on blur with 2+ faces. The lacy gameplay sources (914, 920, 925, 934, 936) and darealboeshi (811, 830, 850) still get the cam layout.
+
+## Music levels in study clips (Nov 28)
+
+`workers/mix_levels.py` split all 231 study clips with views (Twitch clips and Shorts, 16 groups) into voice and music stems and measured RMS per 0.1 s (speech = voice stem within 25 dB of its loudest frame, energy means). Top = above the group's median views (104 top, 127 rest). p = permutation test, labels shuffled within each group, 2000 rounds. Results cache: `data/study/mix-levels.json` (not in git).
+
+| Measure | Top median | Rest median | Top P25-P75 | p |
+|---|---|---|---|---|
+| Music under speech, vs. voice (dB) | -10.2 | -12.4 | -16.9 to -3.8 | 0.06 |
+| Music in gaps, vs. voice (dB) | -9.0 | -12.0 | -19.9 to -3.1 | 0.17 |
+| Share of time without speech | 0.29 | 0.45 | 0.14 to 0.56 | 0.005 |
+| Share music-only time | 0.14 | 0.20 | 0.04 to 0.31 | 0.18 |
+| Voice level (dB) | -20.7 | -20.6 | -27.1 to -17.0 | - |
+
+- Top clips do not have quieter background. If anything it is louder (about 2 dB, not proven). The "music" stem holds game sound and crowd noise too, so this is mostly background energy, not songs.
+- The clear signal is time without speech: top clips have about a third less of it. That supports trimming dead air (`sound-deadair-2`), not a harder duck.
+- Our own renders already sit below the top range: 913 live has music -24 dB under the voice and -17 dB in gaps. A duck aimed at the top median would not turn anything down there. So the target-based duck was not built.
