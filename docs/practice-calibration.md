@@ -73,7 +73,20 @@ Audio could still help as a content signal (laughter, shouting) later, not as an
 | louder than the voice | 1.00 |
 
 - Instrumental music is caught. Quiet background music lands around MUSIC_WARN (0.15) and stays well under MUSIC_BLOCK (0.5). That fits: it warns and ducks, and does not block.
-- Not tested: `vocalRatio` on a real song with vocals (no licensed or CC song on disk). That is the riskier block. Test it once a CC vocal track is available.
+- Song test (Nov 28): a sung CC BY-NC ballad (ccMixter, private test only, deleted after) mixed under clip 913 at -3, -11 and -20 dB vs the voice.
+
+  | Input | musicRatio mix | musicRatio music stem | vocalRatio (any input) | singing ≥ 0.1 on voice stem |
+  |---|---|---|---|---|
+  | song alone | 1.00 | 1.00 | 0 mix, 0.15 voice stem | 15% of frames |
+  | clip only | 0.05 | 0.05 | 0 | 0% |
+  | song -3 dB | 0.90 | 1.00 | 0 | 5% |
+  | song -11 dB | 0.65 | 0.85 | 0 | 0% |
+  | song -20 dB | 0.25 | 0.45 | 0 | 0% |
+
+  - YAMNet scores this sung song as plain Music (~0.95). Singing/Vocal classes peak at 0.06 on the mix, so `vocalRatio` stays 0 even on the song alone.
+  - On the voice stem the singer shows up (15%) only without speech. Under speech the stem frames read as Speech.
+  - So the vocal-song block misses real sung songs. The music stem does catch quiet songs better (0.45 vs 0.25 at -20 dB).
+  - YAMNet cannot tell a sung song from background music here. A fix needs a different detector (singing-specific model, or pitch stability on the voice stem). Not built: changes block behaviour, awaits owner go.
 - gemma4 is no referee for music: on the 6 highest-musicRatio study clips it said "no music" 5 times.
 
 ## Sound and crop measurements (Nov 27)
