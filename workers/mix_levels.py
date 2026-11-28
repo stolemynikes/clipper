@@ -3,7 +3,8 @@
 Per clip (stems from separate.py, RMS per 0.1 s, speech = voice stem within 25 dB of its loudest frame):
   voice: voice level under speech (dB), musicUnder / musicGap: music stem under speech / in speech gaps (dB),
   underRel / gapRel: those minus voice (dB), gapShare: share of frames without speech,
-  musicOnlyShare: share of frames without speech where the music stem is above -45 dB.
+  musicOnlyShare: share of frames without speech where the music stem is above -45 dB,
+  deadStart / deadEnd: seconds before the first / after the last speech frame, longestPause (s), pausesPerMin (>= 1 s).
 Levels are energy means, not frame means, so short loud bits count as heard.
 
 Single clip:  {"input": "<video>"}  -> stdout JSON with the fields above.
@@ -52,7 +53,22 @@ def levels(voice_db: np.ndarray, music_db: np.ndarray) -> dict:
         "gapRel": round(gap - voice, 1) if gap is not None else None,
         "gapShare": round(float((~talk).mean()), 3),
         "musicOnlyShare": round(float((~talk & (m > MUSIC_ON_DB)).mean()), 3),
+        **pauses(talk),
     }
+
+
+def pauses(talk: np.ndarray) -> dict:
+    """Pause shape: dead air before the first and after the last speech frame, longest pause between, pauses >= 1 s per minute."""
+    idx = np.flatnonzero(talk)
+    runs, run = [], 0
+    for t in talk[idx[0]:idx[-1] + 1]:
+        if t:
+            runs, run = runs + [run] * (run > 0), 0
+        else:
+            run += 1
+    return {"deadStart": round(idx[0] / 10, 1), "deadEnd": round((len(talk) - 1 - idx[-1]) / 10, 1),
+            "longestPause": round(max(runs, default=0) / 10, 1),
+            "pausesPerMin": round(sum(r >= 10 for r in runs) / (len(talk) / 600), 2)}
 
 
 def measure(src: str) -> dict:
@@ -82,7 +98,7 @@ def study_rows(study: str) -> list[dict]:
     return rows
 
 
-FEATS = ["voice", "underRel", "gapRel", "musicGap", "gapShare", "musicOnlyShare"]
+FEATS = ["voice", "underRel", "gapRel", "musicGap", "gapShare", "musicOnlyShare", "deadStart", "deadEnd", "longestPause", "pausesPerMin"]
 
 
 def report(rows: list[dict], cache: dict) -> dict:

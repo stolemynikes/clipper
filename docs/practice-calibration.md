@@ -115,3 +115,13 @@ Measured on the stems of live vs. duck render (RMS per 0.1 s, speech = voice ste
 - Top clips do not have quieter background. If anything it is louder (about 2 dB, not proven). The "music" stem holds game sound and crowd noise too, so this is mostly background energy, not songs.
 - The clear signal is time without speech: top clips have about a third less of it. That supports trimming dead air (`sound-deadair-2`), not a harder duck.
 - Our own renders already sit below the top range: 913 live has music -24 dB under the voice and -17 dB in gaps. A duck aimed at the top median would not turn anything down there. So the target-based duck was not built.
+
+**Pauses (same 231 clips, same speech frames):**
+
+| Measure | Top median | Rest median | p |
+|---|---|---|---|
+| Pauses of 1 s or more, per minute | 2.9 | 6.3 | 0.004 |
+| Longest pause (s) | 1.5 | 2.4 | 0.03 |
+| Clip length (s) | 30.0 | 29.9 | 0.81 |
+
+Share of clips whose longest pause is 2 s or more: top 41%, rest 58%. 5 s or more: top 20%, rest 23%. So top clips have fewer short pauses, not just fewer very long ones. Dead air at the start and end reads 0 s for almost every clip: the speech cut (within 25 dB of the loudest voice frame) is too loose at the edges, so those two numbers are not usable. This supports an A/B on cutting pauses from about 1 s, including pauses with music.
