@@ -87,6 +87,19 @@ Audio could still help as a content signal (laughter, shouting) later, not as an
   - On the voice stem the singer shows up (15%) only without speech. Under speech the stem frames read as Speech.
   - So the vocal-song block misses real sung songs. The music stem does catch quiet songs better (0.45 vs 0.25 at -20 dB).
   - YAMNet cannot tell a sung song from background music here. A fix needs a different detector (singing-specific model, or pitch stability on the voice stem). Not built: changes block behaviour, awaits owner go.
+- Follow-up (Nov 28), two songs (male ballad, female ukulele song), same mixes under clip 913:
+  - CED-base (sherpa-onnx audio tagging, stronger AudioSet model): singing peaks at 0.07–0.15 on the song alone and 0–0.15 under speech. Same failure as YAMNet. Model removed.
+  - Held-note check on the voice stem (numpy autocorrelation pitch, a note = pitch within ±0.5 semitone for 0.2 s+; score = held time / voiced time):
+
+    | Input | held ≥ 0.2 s | held ≥ 0.3 s | held ≥ 0.4 s |
+    |---|---|---|---|
+    | song 1 / song 2 alone | 0.52 / 0.59 | 0.21 / 0.46 | 0.18 / 0.29 |
+    | song 1 / song 2 at -3 dB | 0.21 / 0.23 | 0.05 / 0.10 | 0.05 / 0 |
+    | song 1 / song 2 at -11 dB | 0.09 / 0.16 | 0 / 0.05 | 0 / 0 |
+    | own clips (913, 147, 934, 920, 914, 927, 936, 912, 488) | 0–0.29 | 0–0.21 | 0–0.11 |
+
+  - Clips 912 and 936 are drawn-out speech ("tsunami goiiing", a high yell), 0.2–0.37 s per held note. Under speech the songs fall inside the range of our own clips, so no threshold separates them.
+  - Conclusion: no tested detector tells a sung song from speech once the streamer talks over it. What does work: the music stem catches the song itself (0.85 at -11 dB, 0.45 at -20 dB). Proposal: let the music stem drive the music rule, with every music hit treated as a possible song (duck or block). Awaits owner go.
 - gemma4 is no referee for music: on the 6 highest-musicRatio study clips it said "no music" 5 times.
 
 ## Sound and crop measurements (Nov 27)
