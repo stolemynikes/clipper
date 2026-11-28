@@ -92,8 +92,10 @@ Measured on the stems of live vs. duck render (RMS per 0.1 s, speech = voice ste
 | 934 | -48.0 to -53.2 | -22.3 to -22.1 | -45.1 to -49.0 |
 | 147 | -64.9 to -72.0 | -20.5 to -20.0 | -58.8 to -67.7 |
 
-923 and 925 were skipped: no music detected inside the clip window. Music under speech drops 5-15 dB and the voice does not change. Integrated loudness of the duck render vs. live (one loudnorm pass after the mix): 913 -15.2 vs. -13.5, 914 -14.8 vs. -13.4, 920 -13.4 vs. -13.1, 934 -14.8 vs. -14.8, 147 -14.2 vs. -14.6 LUFS. So up to 1.7 LU quieter. The music stem also holds game sound, so that is ducked under speech too. A render takes about 5 minutes per moment.
+923 and 925 were skipped: no music detected inside the clip window. Music under speech drops 5-15 dB and the voice does not change. Integrated loudness of the duck render vs. live (one loudnorm pass after the mix): 913 -15.2 vs. -13.5, 914 -14.8 vs. -13.4, 920 -13.4 vs. -13.1, 934 -14.8 vs. -14.8, 147 -14.2 vs. -14.6 LUFS. So up to 1.7 LU quieter, but it sounded louder: a second loudnorm after the mix squeezed the dynamics (913 LRA 17.4 to 10.8). Removed on Nov 28: 913 duck is now -13.2 LUFS, LRA 17.5, vs. live -13.5, LRA 17.4. The music stem also holds game sound, so that is ducked under speech too. A render takes about 5 minutes per moment.
 
 **sound-deadair-2:** in 1 of the last 12 clips the first word comes after 2 s (4.52 s). Dead air at the start is rare, so the proposal applies to few clips.
 
 **kaicenat gameCrop:** not measured. The streamer has no active campaign, so the proof render stops on the hard rule, and no rendered kaicenat clip is left on disk. Measure once a campaign is active again.
+
+**IRL layout (Nov 28):** on 913 (lacy IRL) a small face (w 0.105, under FULLCAM_FACE_W) was taken for a webcam overlay, so the head showed twice. `handheld()` in `workers/face_track.py` now checks motion around the face: a webcam room moves 3-13, an IRL street 20-33 (threshold 15, and at least 0.7x the frame median). IRL now gets fullcam, or the group crop on blur with 2+ faces. The lacy gameplay sources (914, 920, 925, 934, 936) and darealboeshi (811, 830, 850) still get the cam layout.

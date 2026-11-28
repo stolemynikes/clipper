@@ -61,7 +61,7 @@ test('music ducking: music stem down only where someone talks', () => {
   assert.deepEqual(quietMusic([[0, 12]], words), [[0, 1.7], [4.3, 9.7], [11.3, 12]]);
   assert.deepEqual(quietMusic([[2.5, 3.5]], words), []);
   assert.equal(duckFilter(speechInMusic([[0, 12]], words)), "volume='1-0.5*clip(min((t-1.70)/0.5,(4.30-t)/0.5),0,1)':eval=frame"); // 9.7-11.3 too short
-  assert.match(duckMixArgs('c.mp4', 'v.wav', 'm.wav', 'o.mp4', 'volume=0.5').join(' '), /\[2:a\]volume=0\.5\[m\];\[1:a\]\[m\]amix=inputs=2:normalize=0,loudnorm=I=-14.* -map 0:v -map \[a\] -c:v copy/);
+  assert.match(duckMixArgs('c.mp4', 'v.wav', 'm.wav', 'o.mp4', 'volume=0.5').join(' '), /\[2:a\]volume=0\.5\[m\];\[1:a\]\[m\]amix=inputs=2:normalize=0,aresample=48000\[a\] -map 0:v -map \[a\] -c:v copy/);
   assert.equal(duckFilter([]), null);
   assert.equal(duckFilter([[0, 1.7]]), null); // too short to duck: avoids pumping
   assert.equal(duckFilter([[0, 1.7], [2.5, 4]]), "volume='1-0.5*clip(min((t-0.00)/0.5,(4.00-t)/0.5),0,1)':eval=frame"); // gap bridged

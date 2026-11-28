@@ -162,10 +162,11 @@ export function speechInMusic(music: [number, number][], words: { s: number; e: 
   return out;
 }
 
-/** Rendered clip's sound rebuilt from workers/separate.py stems: voice as is + music stem through the duck filter, video copied. */
-export const duckMixArgs = (input: string, vocals: string, music: string, output: string, duck: string, lufs = -14): string[] => [
+/** Rendered clip's sound rebuilt from workers/separate.py stems: voice as is + music stem through the duck filter, video copied.
+ *  No second loudnorm: the render is normalized already, and a second pass lifted the gaps between words (913 sounded louder, LRA 17.4 to 10.8). */
+export const duckMixArgs = (input: string, vocals: string, music: string, output: string, duck: string): string[] => [
   '-y', '-hide_banner', '-loglevel', 'error', '-i', input, '-i', vocals, '-i', music,
-  '-filter_complex', `[2:a]${duck}[m];[1:a][m]amix=inputs=2:normalize=0,${loudnorm(lufs)}[a]`,
+  '-filter_complex', `[2:a]${duck}[m];[1:a][m]amix=inputs=2:normalize=0,aresample=48000[a]`,
   '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', output];
 
 /** ffmpeg -af value that lowers volume inside the given spans (null when nothing to duck).

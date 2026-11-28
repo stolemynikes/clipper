@@ -218,6 +218,20 @@ def pick_hint(hints, face) -> dict | None:
     return min(hits, key=lambda h: h["w"] * h["h"]) if hits else None
 
 
+IRL_RING = 15.0  # measured Nov 28: room around a webcam face moves 3-13, an IRL street behind the face 20-33
+
+
+def handheld(face, raw: np.ndarray) -> bool:
+    """IRL camera: the area around the face moves as much as the rest of the frame. A webcam room stays still,
+    so a small IRL face was taken for a cam overlay and the head showed twice (913)."""
+    fx, fy, fw, fh = face
+    m = np.zeros((H, W), bool)
+    m[int(max(0, fy - fh) * H):int(min(1, fy + 2 * fh) * H), int(max(0, fx - fw) * W):int(min(1, fx + 2 * fw) * W)] = True
+    m[int(fy * H):int((fy + fh) * H) + 1, int(fx * W):int((fx + fw) * W) + 1] = False
+    ring = float(raw[m].mean())
+    return ring >= IRL_RING and ring >= 0.7 * float(np.median(raw))
+
+
 def analyze(path: str, model: str, hint: dict | list | None = None, start: float = 0, end: float | None = None) -> dict:
     hints = hint if isinstance(hint, list) else [hint] if hint else []
     pairs = read_frames(path, start, end)
@@ -236,7 +250,7 @@ def analyze(path: str, model: str, hint: dict | list | None = None, start: float
         return {"scene": "nocam", "cam": None, "content": best_window(motion, 16 / 9)}
 
     fx, fy, fw, fh = face
-    if fw >= FULLCAM_FACE_W:
+    if fw >= FULLCAM_FACE_W or (raw is not None and not pick_hint(hints, face) and handheld(face, raw)):
         group = big_faces(found, len(frames), raw)
         if len(group) >= 2:
             return {"scene": "nocam", "cam": None, "content": group_crop(group), "face": rect(fx, fy, fw, fh), "faces": len(group)}
