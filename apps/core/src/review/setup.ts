@@ -253,7 +253,7 @@ export async function setupRoute(db: Db, req: IncomingMessage, res: ServerRespon
     const exe = CHROME.find(existsSync);
     if (!exe) return (text(res, 500, 'Chrome is not installed on the PC.'), true);
     // Own profile per account, so the owner logs in once and it stays logged in. The owner types the password; Snip never does.
-    spawn(exe, [`--user-data-dir=${join(paths.dataDir, 'accounts', `${a.id}-chrome`)}`, '--no-first-run', LOGIN[a.platform]], { detached: true, stdio: 'ignore' }).unref();
+    spawn(exe, [`--user-data-dir=${join(paths.dataDir, 'accounts', `${a.id}-chrome`)}`, '--no-first-run', '--start-maximized', LOGIN[a.platform]], { detached: true, stdio: 'ignore' }).unref();
     log.info(`opened login window for account ${a.id}`);
     return (res.writeHead(204).end(), true);
   }

@@ -72,6 +72,8 @@ export async function trackOnce(db: Db, now = new Date()) {
   const byAccount = new Map<number, typeof rows>();
   for (const r of rows.filter((x) => !x.externalId.startsWith('pp:'))) byAccount.set(r.accountId, [...(byAccount.get(r.accountId) ?? []), r]);
   for (const [accountId, list] of byAccount) {
+    // shortcut: browser-posted TikTok views are not tracked yet (no API token), read them from Studio when that matters
+    if (list[0].platform === 'tiktok' && !hasToken(accountId)) continue;
     try {
       const token = list[0].platform === 'youtube' && !hasToken(accountId) ? '' : await accessToken(accountId, list[0].platform);
       const counts = list[0].platform === 'youtube' ? await youtube(token, list) : await tiktok(db, token, list);

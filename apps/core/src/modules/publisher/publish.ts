@@ -1,6 +1,6 @@
 // Posts approved clips to every connected account of the clip's campaign. Official APIs only:
 // YouTube Data API (resumable upload); TikTok and Instagram via PostPeer when POSTPEER_API_KEY is set, else TikTok Content Posting API.
-import { readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { and, desc, eq, gte } from 'drizzle-orm';
 import { isFootage, loadSettings, type StreamerConfig } from '../../config.ts';
@@ -60,8 +60,10 @@ const viaPostpeer = (platform: string) => platform !== 'youtube' && hasPostpeer(
 /** True when Snip can upload to this account itself (PostPeer or a saved token). */
 /** Channel id (UC...) for uploads through YouTube Studio in Snip's own Chrome, when the account has no API token. Not secret. */
 export const studioChannel = (a: { id: number; platform: string }) => a.platform === 'youtube' && !hasToken(a.id) ? process.env[`YOUTUBE_CHANNEL_${a.id}`] : undefined;
-/** True when Snip can upload to this account itself (PostPeer, a saved token, or YouTube Studio in its own Chrome). */
-export const canUpload = (a: { id: number; platform: string }) => viaPostpeer(a.platform) || hasToken(a.id) || Boolean(studioChannel(a));
+/** TikTok upload through TikTok Studio in the account's own Chrome profile (made by "Log in" on the Accounts tab), when there is no API route. */
+export const tiktokBrowser = (a: { id: number; platform: string }) => a.platform === 'tiktok' && !viaPostpeer(a.platform) && !hasToken(a.id) && existsSync(join(paths.dataDir, 'accounts', `${a.id}-chrome`));
+/** True when Snip can upload to this account itself (PostPeer, a saved token, YouTube Studio or TikTok Studio in its own Chrome). */
+export const canUpload = (a: { id: number; platform: string }) => viaPostpeer(a.platform) || hasToken(a.id) || Boolean(studioChannel(a)) || tiktokBrowser(a);
 
 /** Upload through YouTube Studio (workers/yt_browser.py). It refuses when Studio shows another channel. */
 /** Studio Details for a streamer: category by kind, English, one playlist per streamer (more watch time per viewer). */
@@ -78,6 +80,16 @@ async function youtubeStudio(channel: string, file: string, t: { title: string; 
     const r = JSON.parse(await runCmd(paths.pythonBin, ['-I', '-X', 'utf8', join(paths.rootDir, 'workers', 'yt_browser.py'), 'upload', channel, job], { timeoutMs: 30 * 60_000 })) as { externalId: string; url: string; paidFlag: boolean | null };
     if (paid && !r.paidFlag) log.warn(`YouTube ${r.externalId}: paid-promotion box not found in Studio, tick it by hand`);
     return r;
+  } finally { unlinkSync(job); }
+}
+
+async function tiktokStudio(accountId: number, file: string, caption: string, paid: boolean, key: string) {
+  const job = join(paths.dataDir, `tt-upload-${key}.json`);
+  writeFileSync(job, JSON.stringify({ file, caption, paid }));
+  try {
+    const r = JSON.parse(await runCmd(paths.pythonBin, ['-I', '-X', 'utf8', join(paths.rootDir, 'workers', 'tiktok_browser.py'), 'upload', String(accountId), job], { timeoutMs: 30 * 60_000 })) as { externalId: string | null; url: string | null };
+    if (!r.url) log.warn(`TikTok clip ${key} is posted but its link was not found yet; paste it on Ready to post`);
+    return { externalId: r.externalId ?? '', url: r.url };
   } finally { unlinkSync(job); }
 }
 
@@ -251,14 +263,15 @@ export async function publishClip(db: Db, { clipId, accountId }: { clipId: numbe
   const { paid, text } = clipText(clip, cfg, account.platform as AccountPlatform);
   const pp = viaPostpeer(account.platform);
   if (!pp && account.platform === 'instagram') return log.warn('Instagram posting needs POSTPEER_API_KEY');
-  const studio = studioChannel(account);
-  const token = pp || studio ? '' : await accessToken(accountId, account.platform as Platform);
+  const studio = studioChannel(account), ttBrowser = tiktokBrowser(account);
+  const token = pp || studio || ttBrowser ? '' : await accessToken(accountId, account.platform as Platform);
   // Reserve the post row before uploading: if the process dies mid-upload, the retry sees the row and does not post twice.
   const postId = db.insert(posts).values({ clipId, accountId, platform: account.platform, postedAt: now }).returning({ id: posts.id }).get().id;
   let r: { externalId: string; url: string | null };
   try {
     r = pp ? await postpeerPublish({ platform: account.platform as 'tiktok' | 'instagram', accountName: account.name, file: clip.filePath, content: text.title, paid, key: `clip-${clipId}-account-${accountId}` })
       : studio ? await youtubeStudio(studio, clip.filePath, text, paid, `${clipId}-${accountId}`, studioDetails(cfg))
+      : ttBrowser ? await tiktokStudio(accountId, clip.filePath, text.title, paid, `${clipId}-${accountId}`) // the worker refuses to post a paid clip without TikTok's disclosure
       : account.platform === 'youtube' ? await youtube(token, clip.filePath, text, paid) : await tiktok(token, clip.filePath, text, paid);
   } catch (e) {
     db.delete(posts).where(eq(posts.id, postId)).run(); // clean failure: nothing went up, so the retry may post again
