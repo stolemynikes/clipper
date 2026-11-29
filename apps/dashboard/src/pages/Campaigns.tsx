@@ -15,8 +15,8 @@ function BudgetBar({ c }: { c: Campaign }) {
   if (!c.budget || c.left == null) return null;
   const pct = Math.max(0, Math.min(100, (c.left / c.budget) * 100));
   return <>
-    <span className="text-[12px] text-f">{money(c.left)} of {money(c.budget)} left</span>
-    <div className="bar" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Budget left"><i style={{ width: `${pct}%`, background: pct < 15 ? 'var(--color-warn)' : undefined }} /></div>
+    <div className="bar w-[56px] shrink-0" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Budget left"><i style={{ width: `${pct}%`, background: pct < 15 ? 'var(--color-warn)' : undefined }} /></div>
+    <span className="whitespace-nowrap">{money(c.left)} left</span>
   </>;
 }
 
@@ -44,10 +44,10 @@ export function Campaigns() {
                 <tr key={c.name} className="cursor-pointer" onClick={() => { location.hash = `#/campaigns/${c.name}`; }}>
                   <td><a href={`#/campaigns/${c.name}`} className="no-underline font-medium flex items-center gap-3"><span className="av" aria-hidden>{c.name[0].toUpperCase()}</span>{c.name}{c.genre ? <span className="pill capitalize">{c.genre}</span> : null}</a></td>
                   <td className="hidden lg:table-cell text-m">{c.platforms.length ? <span className="flex gap-2.5">{c.platforms.map((k) => <span key={k} title={PLATFORM[k] ?? k}><Icon name={k === 'x' ? 'xlogo' : k} size={18} label={PLATFORM[k] ?? k} /></span>)}</span> : <span className="capitalize">{c.site.replace(/_/g, ' ')}</span>}</td>
-                  <td className="hidden md:table-cell text-m num"><div className="flex flex-col gap-1.5 w-[150px]">{pay(c)}<BudgetBar c={c} /></div></td>
+                  <td className="hidden md:table-cell num"><div className="flex items-center gap-3"><span className="whitespace-nowrap min-w-[96px]">{pay(c)}</span><BudgetBar c={c} /></div></td>
                   <td className="r hidden md:table-cell num">{count(c.views)}</td>
                   <td className={`r hidden sm:table-cell num font-semibold ${c.earned > 0 ? 'text-up' : 'text-m'}`}>{money(c.earned)}</td>
-                  <td className="hidden md:table-cell w-[160px]"><div className="flex flex-col gap-1.5"><span className={`text-[13px] num ${c.open && c.daysLeft <= 2 ? 'text-warn' : 'text-m'}`}>{ends(c)}</span>
+                  <td className="hidden md:table-cell w-[160px]"><div className="flex flex-col gap-1.5"><span className={`text-[13px] num whitespace-nowrap ${c.open && c.daysLeft <= 2 ? 'text-warn' : 'text-m'}`}>{ends(c)}</span>
                     {/* shortcut: no start date stored, bar assumes a 30-day campaign */}
                     <div className="bar"><i style={{ width: `${c.open ? Math.min(100, (c.daysLeft / 30) * 100) : 0}%`, background: c.daysLeft <= 2 ? 'var(--color-warn)' : undefined }} /></div></div></td>
                   <td><span className="pill"><span className="dot" style={{ background: tone(c) }} />{c.closed ? 'Submissions closed' : c.status}</span></td>
