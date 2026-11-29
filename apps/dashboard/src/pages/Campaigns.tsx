@@ -14,10 +14,10 @@ const GENRE = { podcast: 'Podcast: cropped to the speaker, bold captions', music
 function BudgetBar({ c }: { c: Campaign }) {
   if (!c.budget || c.left == null) return null;
   const pct = Math.max(0, Math.min(100, (c.left / c.budget) * 100));
-  return <>
-    <div className="bar w-[56px] shrink-0" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Budget left"><i style={{ width: `${pct}%`, background: pct < 15 ? 'var(--color-warn)' : undefined }} /></div>
-    <span className="whitespace-nowrap">{money(c.left)} left</span>
-  </>;
+  return <div className="flex flex-col gap-1.5 w-[150px]">
+    <span className="text-[13px] whitespace-nowrap">{money(c.left)} of {money(c.budget)} left</span>
+    <div className="bar" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Budget left"><i style={{ width: `${pct}%`, background: pct < 15 ? 'var(--color-warn)' : undefined }} /></div>
+  </div>;
 }
 
 export function Campaigns() {
@@ -44,7 +44,7 @@ export function Campaigns() {
                 <tr key={c.name} className="cursor-pointer" onClick={() => { location.hash = `#/campaigns/${c.name}`; }}>
                   <td><a href={`#/campaigns/${c.name}`} className="no-underline font-medium flex items-center gap-3"><span className="av" aria-hidden>{c.name[0].toUpperCase()}</span>{c.name}{c.genre ? <span className="pill capitalize">{c.genre}</span> : null}</a></td>
                   <td className="hidden lg:table-cell text-m">{c.platforms.length ? <span className="flex gap-2.5">{c.platforms.map((k) => <span key={k} title={PLATFORM[k] ?? k}><Icon name={k === 'x' ? 'xlogo' : k} size={18} label={PLATFORM[k] ?? k} /></span>)}</span> : <span className="capitalize">{c.site.replace(/_/g, ' ')}</span>}</td>
-                  <td className="hidden md:table-cell num"><div className="flex items-center gap-3"><span className="whitespace-nowrap min-w-[96px]">{pay(c)}</span><BudgetBar c={c} /></div></td>
+                  <td className="hidden md:table-cell num"><div className="flex items-center gap-4"><span className="whitespace-nowrap min-w-[96px]">{pay(c)}</span><BudgetBar c={c} /></div></td>
                   <td className="r hidden md:table-cell num">{count(c.views)}</td>
                   <td className={`r hidden sm:table-cell num font-semibold ${c.earned > 0 ? 'text-up' : 'text-m'}`}>{money(c.earned)}</td>
                   <td className="hidden md:table-cell w-[160px]"><div className="flex flex-col gap-1.5"><span className={`text-[13px] num whitespace-nowrap ${c.open && c.daysLeft <= 2 ? 'text-warn' : 'text-m'}`}>{ends(c)}</span>
