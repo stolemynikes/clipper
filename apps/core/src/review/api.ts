@@ -12,7 +12,7 @@ import { accountWarnings, allStreamers, campaignStatus, expectedPerClip } from '
 import { bestScores, isOff, pendingClips, rating, status } from './review.ts';
 import { reasons } from './server.ts';
 import { isPractice } from '../modules/practice/practice.ts';
-import { accountStats, accountVia, connectUrl, earn, LABEL, setupInfo } from './setup.ts';
+import { accountStats, accountVia, connectUrl, earn, LABEL, setupInfo, channelInfo } from './setup.ts';
 import { getSettings } from './settings.ts';
 import { existsSync } from 'node:fs';
 import { desc, eq, gte, inArray, and } from 'drizzle-orm';
@@ -171,7 +171,7 @@ function history(db: Db) {
 }
 
 /** Accounts with totals; only whether a token exists, never the token. */
-function accounts(db: Db) {
+async function accounts(db: Db) {
   const day = new Date(); day.setHours(0, 0, 0, 0);
   const posts = allPosts(db), today = (id: number) => posts.filter((p) => p.account === id && (p.postedAt ?? 0) >= day.getTime()).length;
   // Best times: average views per post by weekday (0 = Monday) and hour posted, last 30 days.
@@ -179,7 +179,7 @@ function accounts(db: Db) {
   for (const p of posts) if (p.postedAt && p.postedAt >= Date.now() - 30 * DAY) { const d = new Date(p.postedAt), h = hours[(d.getDay() + 6) % 7][d.getHours()]; h.views += p.views ?? 0; h.posts++; }
   return {
     limit: loadSettings().limits.maxPostsPerAccountPerDay, hours: hours.map((d) => d.map((h) => (h.posts ? Math.round(h.views / h.posts) : null))),
-    accounts: accountStats(db).map((a) => ({ ...a, label: LABEL[a.platform], connected: canUpload(a), today: today(a.id), via: accountVia(a.platform), connectUrl: connectUrl(a) })),
+    accounts: await Promise.all(accountStats(db).map(async (a) => ({ ...a, channel: a.platform === 'youtube' ? await channelInfo(process.env[`YOUTUBE_CHANNEL_${a.id}`]) : null, label: LABEL[a.platform], connected: canUpload(a), today: today(a.id), via: accountVia(a.platform), connectUrl: connectUrl(a) }))),
     ...setupInfo(db),
   };
 }
@@ -250,7 +250,7 @@ export function apiRoute(db: Db, req: IncomingMessage, res: ServerResponse, url:
   if (url.pathname === '/api/earnings') return json(res, earnings(db)), true;
   if (url.pathname === '/api/history') return json(res, history(db)), true;
   if (url.pathname === '/api/settings') return json(res, getSettings()), true;
-  if (url.pathname === '/api/accounts') return json(res, accounts(db)), true;
+  if (url.pathname === '/api/accounts') return void accounts(db).then((r) => json(res, r), () => res.writeHead(500).end()), true;
   if (url.pathname === '/api/ready') return json(res, ready(db)), true;
   if (url.pathname === '/api/rate') return usdRate().then((r) => json(res, r), () => json(res, rate ?? { eurPerUsd: null, date: '', at: 0 })), true;
   if (url.pathname === '/api/learning') return json(res, learning(db)), true;

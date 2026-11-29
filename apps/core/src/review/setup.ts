@@ -173,6 +173,20 @@ export async function handleFree(h: string): Promise<boolean | null> {
   return !((await r.json()) as { items?: unknown[] }).items?.length;
 }
 
+export interface ChannelInfo { title: string; handle: string; avatar: string }
+const channels = new Map<string, { at: number; info: ChannelInfo | null }>();
+/** Real name, @handle and icon of the YouTube channel an account uploads to (public Data API, cached an hour). */
+export async function channelInfo(id: string | undefined): Promise<ChannelInfo | null> {
+  const key = process.env.YOUTUBE_API_KEY, hit = id && channels.get(id);
+  if (!id || !key || !/^UC[\w-]{22}$/.test(id)) return null;
+  if (hit && Date.now() - hit.at < 3_600_000) return hit.info;
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=snippet&id=${id}&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(4000) }).catch(() => null);
+  const s = r?.ok ? ((await r.json()) as { items?: { snippet: { title: string; customUrl?: string; thumbnails: { default: { url: string } } } }[] }).items?.[0]?.snippet : undefined;
+  const info = s ? { title: s.title, handle: s.customUrl ?? '', avatar: s.thumbnails.default.url } : (hit ? hit.info : null);
+  channels.set(id, { at: Date.now(), info });
+  return info;
+}
+
 export async function setupRoute(db: Db, req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   const p = url.pathname;
   if (req.method === 'GET' && p === '/setup') {

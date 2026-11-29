@@ -190,7 +190,7 @@ function AccountCard({ a, data }: { a: Account; data: AccountsData }) {
   return (
     <motion.section layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.2 }} className="card flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-col min-w-0"><span className="font-semibold truncate">{a.name}</span><span className="text-sm text-m">{a.label} · {a.streamer ?? kindName(a.kind)} · {a.today} of {data.limit} today</span></div>
+        <div className="flex items-center gap-3 min-w-0">{a.channel?.avatar && <img src={a.channel.avatar} alt="" width={40} height={40} referrerPolicy="no-referrer" className="rounded-full shrink-0" />}<div className="flex flex-col min-w-0"><span className="font-semibold truncate">{a.channel?.title ?? a.name}</span><span className="text-sm text-m">{a.channel?.handle && <>{a.channel.handle} · </>}{a.label} · {a.streamer ?? kindName(a.kind)} · {a.today} of {data.limit} today</span></div></div>
         <span className="pill shrink-0"><span className="dot" style={{ background: tone }} />{label}</span>
       </div>
       <div className="grid grid-cols-3 gap-3 text-sm">
