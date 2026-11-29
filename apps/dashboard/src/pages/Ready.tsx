@@ -47,7 +47,7 @@ function AccountRow({ clip, a }: { clip: ReadyClip; a: ReadyAccount }) {
 
 function ClipCard({ c }: { c: ReadyClip }) {
   return (
-    <section className="card flex flex-col md:flex-row gap-5">
+    <section className="card shrink-0 flex flex-col md:flex-row gap-5">
       <div className="flex flex-col gap-3 md:w-[240px] shrink-0">
         {c.file ? <video src={`/clip/${c.id}.mp4`} controls playsInline preload="metadata" className="w-full aspect-[9/16] rounded-[14px] bg-black object-contain" />
           : <div className="w-full aspect-[9/16] rounded-[14px] bg-s border border-line flex items-center justify-center text-sm text-m p-4 text-center">The video file was cleaned up</div>}
