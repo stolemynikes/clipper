@@ -6,14 +6,18 @@ import { Empty, Icon, Page, Skeleton, useToast } from '../ui.tsx';
 
 const JOINED = 'Already joined';
 const FILTERS: [string, (c: DiscoverCampaign) => boolean][] = [['Can join', (c) => !c.why], ['Joined', (c) => c.why === JOINED], ['All', () => true]];
+const PLATS = ['tiktok', 'youtube', 'instagram'];
+const best = (c: DiscoverCampaign) => Math.max(0, ...c.pays.map((p) => p.ratePer1k));
+const SORTS: [string, (a: DiscoverCampaign, b: DiscoverCampaign) => number][] = [
+  ['Most budget', (a, b) => b.left - a.left], ['Best pay', (a, b) => best(b) - best(a)], ['Most time', (a, b) => (b.daysLeft ?? -1) - (a.daysLeft ?? -1)]];
 const rate = (p: DiscoverCampaign['pays'][number], pool: boolean) => pool ? 'Share of pool' : `${money(p.ratePer1k)} per 1K${p.maxPerClip ? ` · max ${money(p.maxPerClip)}` : ''}`;
 
 /** Every Content Rewards campaign from the last look. Joinable ones get a Join button; the rest say in plain words why not. */
 export function Discover() {
   const { data, isLoading } = useDiscover(), qc = useQueryClient(), toast = useToast();
-  const [f, setF] = useState(0), [busy, setBusy] = useState(false);
-  const all = data?.campaigns ?? [];
-  const rows = all.filter(FILTERS[f][1]);
+  const [f, setF] = useState(0), [busy, setBusy] = useState(false), [plat, setPlat] = useState(''), [sort, setSort] = useState(0);
+  const all = (data?.campaigns ?? []).filter((c) => !plat || c.pays.some((p) => p.platform === plat));
+  const rows = all.filter(FILTERS[f][1]).sort(SORTS[sort][1]);
   const n = (i: number) => all.filter(FILTERS[i][1]).length;
 
   // One toast when a join this page started finishes.
@@ -45,6 +49,10 @@ export function Discover() {
       right={<button className="btn btn-1" onClick={scan} disabled={scanning} aria-busy={scanning}>{scanning ? <span className="spin" aria-hidden /> : <Icon name="search" size={16} />}{scanning ? 'Looking…' : 'Look for campaigns'}</button>}>
       {data?.scanError && !scanning ? <p className="card !py-3 text-sm text-warn m-0 shrink-0 flex items-center gap-2" role="alert"><Icon name="alert" size={16} />The last look failed. Is the Content Rewards Chrome open and logged in?</p> : null}
       <div className="segs shrink-0 self-start" role="group" aria-label="Filter">{FILTERS.map(([l], i) => <button key={l} className="seg" aria-pressed={f === i} onClick={() => setF(i)}>{l} <span className="num text-f">{data ? n(i) : ''}</span></button>)}</div>
+      <div className="flex flex-wrap gap-3 shrink-0">
+        <div className="segs" role="group" aria-label="Platform">{['', ...PLATS].map((k) => <button key={k || 'all'} className="seg" aria-pressed={plat === k} onClick={() => setPlat(k)}>{k ? PLATFORM[k].split(' ')[0] : 'Any platform'}</button>)}</div>
+        <div className="segs" role="group" aria-label="Sort">{SORTS.map(([l], i) => <button key={l} className="seg" aria-pressed={sort === i} onClick={() => setSort(i)}>{l}</button>)}</div>
+      </div>
       {isLoading ? <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-48" />)}</div>
         : !rows.length ? <div className="card flex flex-1"><Empty icon="search" title={data?.at ? 'Nothing here' : 'No campaigns yet'}
           text={data?.at ? 'No campaigns match this filter. New ones show up every day.' : 'Press "Look for campaigns". Snip opens Content Rewards like a person would and lists everything.'} /></div>
