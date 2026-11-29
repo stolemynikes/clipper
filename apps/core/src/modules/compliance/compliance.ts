@@ -6,7 +6,8 @@
 export const needsDisclosure = (c: { platform?: string; disclosure?: boolean } | null | undefined, fallback: boolean) =>
   c?.disclosure ?? (c?.platform === 'content_rewards' || fallback);
 
-export interface Music { musicRatio: number; vocalRatio: number }
+/** stemRatio: music share on the separated music stem; speech masks music on the full mix. */
+export interface Music { musicRatio: number; vocalRatio: number; stemRatio?: number }
 
 export interface ComplianceInput {
   campaign?: { endsAt: string; rules?: Record<string, unknown> } | null;
@@ -65,7 +66,7 @@ export function checkClip(i: ComplianceInput): Compliance {
     // YAMNet has no working game-music class (max 0.008 on game clips), so a whole-stream pattern stands in for it.
     else if (i.music.musicRatio >= MUSIC_BLOCK && i.steadyMusic) warnings.push('Music plays through the whole stream (likely the game): listen before you approve');
     else if (i.music.musicRatio >= MUSIC_BLOCK) blocks.push('Mostly music from someone else');
-    else if (i.music.musicRatio >= MUSIC_WARN) warnings.push('Some background music (turned down where nobody talks)');
+    else if (Math.max(i.music.musicRatio, i.music.stemRatio ?? 0) >= MUSIC_WARN) warnings.push('Some background music (turned down where nobody talks)');
   } else warnings.push('Music check did not run');
 
   // Audience rules (e.g. "40% of views from US/UK/CA/AU") can't be measured yet: remind the reviewer.

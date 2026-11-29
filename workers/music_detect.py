@@ -1,6 +1,6 @@
 """Detect background music in a media file (YAMNet via MediaPipe, ~1s frames).
 
-Usage: python music_detect.py '{"input": "clip.mp4"}'
+Usage: python music_detect.py '{"input": "clip.mp4", "stem": true}'  (stem: also measure the separated music stem)
 Prints JSON: {"musicRatio": 0.4, "vocalRatio": 0.1, "musicSec": [[0.0, 12.7], ...]}
 musicRatio = share of frames where music is a top class; vocalRatio = share with singing/rap (likely a licensed song).
 """
@@ -75,10 +75,28 @@ def sfx_spans(fr: list[tuple[float, dict]], step: float = 0.975) -> list[list]:
     return out
 
 
+def stem_music(path: str) -> dict:
+    """Music share + spans on the separated music stem: speech masks music on the full mix (genre test: songs at -11 dB
+    under talk read ~0 on the mix, >=0.15 on the stem; own clips stayed <=0.095)."""
+    import tempfile
+    from separate import separate
+    with tempfile.TemporaryDirectory(dir=os.environ.get("TEMP")) as tmp:
+        vo, mu = os.path.join(tmp, "v.wav"), os.path.join(tmp, "m.wav")
+        separate(path, vo, mu)
+        audio = load_audio(mu)
+    if not audio.size:
+        return {"stemRatio": 0, "stemSec": []}
+    r = summarize(frames(audio))
+    return {"stemRatio": r["musicRatio"], "stemSec": r["musicSec"]}
+
+
 def main() -> None:
     args = json.loads(sys.argv[1])
     audio = load_audio(args["input"])
-    json.dump(summarize(frames(audio)) if audio.size else {"musicRatio": 0, "vocalRatio": 0, "musicSec": [], "laughRatio": 0, "cheerRatio": 0, "laughMax": 0, "cheerMax": 0, "sfx": []}, sys.stdout)
+    out = summarize(frames(audio)) if audio.size else {"musicRatio": 0, "vocalRatio": 0, "musicSec": [], "laughRatio": 0, "cheerRatio": 0, "laughMax": 0, "cheerMax": 0, "sfx": []}
+    if args.get("stem") and audio.size:
+        out.update(stem_music(args["input"]))
+    json.dump(out, sys.stdout)
 
 
 if __name__ == "__main__":

@@ -49,6 +49,9 @@ test('music: song blocks, some music warns', () => {
   const some = check({ music: { musicRatio: 0.24, vocalRatio: 0 } }); // clip 23: Team Falcons video in the background
   assert.equal(some.ok, true);
   assert.match(some.warnings[0], /background music/);
+  const stem = check({ music: { musicRatio: 0.06, vocalRatio: 0, stemRatio: 0.31 } }); // clip 870: music under talk, only the stem shows it
+  assert.equal(stem.ok, true);
+  assert.match(stem.warnings[0], /background music/);
   assert.match(check({ music: null }).warnings[0], /did not run/);
 });
 

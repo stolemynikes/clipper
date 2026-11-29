@@ -13,7 +13,7 @@ import { sourceContext } from '../vod-clipper/analyze.ts';
 import { burstChat, type ChatLine, matchChat } from './chat-overlay.ts';
 import { trimWindow } from './trim.ts';
 import { CHAT_BOX, CHAT_LAG, renderTwitchChat, vodIdOf } from './twitch-chat.ts';
-import { checkClip, isSteadyMusic, needsDisclosure, type Music } from '../compliance/compliance.ts';
+import { checkClip, isSteadyMusic, MUSIC_WARN, needsDisclosure, type Music } from '../compliance/compliance.ts';
 import { findDuplicate } from '../compliance/duplicate.ts';
 import { accountStats } from '../../review/setup.ts';
 import { captionSpot, chatSpot, coldOpenArgs, jumpCutArgs, jumpCuts, parseSilence, SILENCE_AF, duckFilter, faceTrouble, ffmpegArgs, filterGraph, followPath, hookSpot, type Layout, quietMusic, speechInMusic, duckMixArgs, type Rect, stackTop, teaserSpan } from './render.ts';
@@ -95,9 +95,9 @@ export async function footageLayout(src: string, cfg: StreamerConfig, start: num
 }
 
 /** Background music share + spans (YAMNet). null when the check fails: compliance then warns. */
-async function detectMusic(src: string): Promise<(Music & { musicSec: [number, number][]; sfx?: [number, number, string][] }) | null> {
+async function detectMusic(src: string): Promise<(Music & { musicSec: [number, number][]; stemSec?: [number, number][]; sfx?: [number, number, string][] }) | null> {
   try {
-    return JSON.parse(await runCmd(paths.pythonBin, [join(paths.rootDir, 'workers', 'music_detect.py'), JSON.stringify({ input: src })]));
+    return JSON.parse(await runCmd(paths.pythonBin, [join(paths.rootDir, 'workers', 'music_detect.py'), JSON.stringify({ input: src, stem: true })]));
   } catch (e) {
     log.warn(`music_detect failed: ${(e as Error).message}`);
     return null;
@@ -239,7 +239,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const genre = isFootage(cfg) && cfg.genre ? GENRES[cfg.genre] : undefined;
   const title = old || proof ? null : await makeTitle(transcript, cfg.name, pickStyle(styleStats(db)), kind); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
   const sfx = (music?.sfx ?? []).map(([a, b, w]) => [a - lead, b - lead, w] as [number, number, string]).filter(([a]) => a >= 0);
-  const musicRel = (isFootage(cfg) ? [] : music?.musicSec ?? []).map(([a, b]) => [Math.max(0, a - lead), b - lead] as [number, number]).filter(([, b]) => b > 0);
+  const musicRel = (isFootage(cfg) ? [] : [...music?.musicSec ?? [], ...((music?.stemRatio ?? 0) >= MUSIC_WARN ? music?.stemSec ?? [] : [])]).map(([a, b]) => [Math.max(0, a - lead), b - lead] as [number, number]).filter(([, b]) => b > 0);
   // The music detector only hears music in the gaps (speech masks it), so any music span counts for the whole clip.
   const quiet = quietMusic(musicRel, words), talk = musicRel.length ? speechInMusic([[0, durationSec]], words) : [];
   // Default for third-party music: music stem -12 dB under speech and in the music-only gaps; game sound elsewhere untouched.
