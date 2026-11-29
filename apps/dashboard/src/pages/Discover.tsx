@@ -69,6 +69,7 @@ function Card({ c, onJoin }: { c: DiscoverCampaign; onJoin: () => void }) {
         <span className="av !w-10 !h-10 !rounded-[12px] !text-sm" aria-hidden>{(c.streamer ?? c.name)[0].toUpperCase()}</span>
         <div className="flex flex-col min-w-0 flex-1"><span className="font-semibold leading-snug line-clamp-2">{c.name}</span>
           <span className="text-sm text-m truncate">{c.streamer ? `twitch.tv/${c.streamer}` : !c.why || c.why === JOINED ? 'Their own videos' : 'No Twitch channel'}{c.org ? ` · ${c.org}` : ''}</span></div>
+        <a href={c.url} target="_blank" rel="noreferrer" className="btn !w-11 !h-11 !p-0 shrink-0 justify-center" aria-label={`Open ${c.name} on Content Rewards`} title="Open on Content Rewards"><Icon name="link" size={16} /></a>
       </div>
       {c.about ? <p className="text-sm text-m m-0 line-clamp-2" title={c.about}>{c.about}</p> : null}
       <ul className="flex flex-col gap-1.5 m-0 p-0 list-none text-sm">

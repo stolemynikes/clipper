@@ -13,7 +13,7 @@ import { allStreamers, classifyBrief, extract, footageGenre, isGambling, type Ki
 import { bark } from '../../review/review.ts';
 
 const log = logger('scout');
-const PAGE = 'https://contentrewards.com/c/campaigns/';
+export const PAGE = 'https://contentrewards.com/c/campaigns/';
 const PAYING = ['tiktok', 'youtube', 'instagram'];
 const DRUGS = /\b(puffco|cannabis|weed|thc|cbd|vapes?|nicotine)\b/i; // TikTok/IG ban drug promotion: account risk
 const ASSUMED_DAYS = 30; // CR shows no end date; the budget check (campaignOpen) stops it earlier
