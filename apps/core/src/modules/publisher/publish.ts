@@ -1,11 +1,14 @@
 // Posts approved clips to every connected account of the clip's campaign. Official APIs only:
 // YouTube Data API (resumable upload); TikTok and Instagram via PostPeer when POSTPEER_API_KEY is set, else TikTok Content Posting API.
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { and, desc, eq, gte } from 'drizzle-orm';
 import { isFootage, loadSettings, type StreamerConfig } from '../../config.ts';
 import type { Db } from '../../db/client.ts';
 import { accounts, clips, jobs, moments, posts } from '../../db/schema.ts';
+import { paths } from '../../env.ts';
 import { logger } from '../../log.ts';
+import { runCmd } from '../../proc.ts';
 import { enqueue } from '../../queue/queue.ts';
 import type { AccountPlatform, Platform } from '../../review/setup.ts';
 import { sourceContext } from '../vod-clipper/analyze.ts';
@@ -30,14 +33,12 @@ export function fallbackTitle(transcript: string | null, streamer: string): stri
 }
 
 /** Per-platform text: YouTube has a 100-char title plus description, TikTok one caption. */
-export function postText(platform: AccountPlatform, o: { title: string; streamer: string; tag: string; disclosure: string | null; extra?: string[]; hashtags?: string[]; source?: string }) {
+export function postText(platform: AccountPlatform, o: { title: string; streamer: string; tag: string; disclosure: string | null; extra?: string[]; hashtags?: string[]; source?: string; quote?: string }) {
   const req = [...new Map([o.disclosure, o.tag, `#${o.streamer.replace(/\W/g, '')}`, ...(o.hashtags ?? []), platform === 'youtube' ? '#shorts' : platform === 'instagram' ? '#reels' : '#fyp'].filter(Boolean).map((h) => [String(h).toLowerCase(), h])).values()] as string[]; // campaign hashtags are required; one copy each
   // Approved study hashtags go last, so a length cap can only cut them, never the required ones.
   const tags = [...req, ...(o.extra ?? []).filter((h) => !req.some((r) => r.toLowerCase() === h.toLowerCase()))].join(' ');
   return platform === 'youtube'
-    ? { title: o.title.slice(0, 100), description: o.source ? `Clip from: ${o.source}
-
-${tags}` : tags }
+    ? { title: o.title.slice(0, 100), description: [o.quote && `"${o.quote}"`, o.source && `Clip from: ${o.source}`, tags].filter(Boolean).join('\n\n') } // quote = real words from the clip, never made up
     : { title: `${o.title} ${tags}`.slice(0, 2200), description: '' };
 }
 
@@ -57,7 +58,21 @@ export function campaignAllows(rules: Record<string, unknown> | undefined, platf
 
 const viaPostpeer = (platform: string) => platform !== 'youtube' && hasPostpeer();
 /** True when Snip can upload to this account itself (PostPeer or a saved token). */
-export const canUpload = (a: { id: number; platform: string }) => viaPostpeer(a.platform) || hasToken(a.id);
+/** Channel id (UC...) for uploads through YouTube Studio in Snip's own Chrome, when the account has no API token. Not secret. */
+const studioChannel = (a: { id: number; platform: string }) => a.platform === 'youtube' && !hasToken(a.id) ? process.env[`YOUTUBE_CHANNEL_${a.id}`] : undefined;
+/** True when Snip can upload to this account itself (PostPeer, a saved token, or YouTube Studio in its own Chrome). */
+export const canUpload = (a: { id: number; platform: string }) => viaPostpeer(a.platform) || hasToken(a.id) || Boolean(studioChannel(a));
+
+/** Upload through YouTube Studio (workers/yt_browser.py). It refuses when Studio shows another channel. */
+async function youtubeStudio(channel: string, file: string, t: { title: string; description: string }, paid: boolean, key: string) {
+  const job = join(paths.dataDir, `yt-upload-${key}.json`);
+  writeFileSync(job, JSON.stringify({ file, title: t.title, description: t.description, paid, visibility: process.env.YOUTUBE_STUDIO_VISIBILITY || 'PUBLIC' }));
+  try {
+    const r = JSON.parse(await runCmd(paths.pythonBin, ['-I', '-X', 'utf8', join(paths.rootDir, 'workers', 'yt_browser.py'), 'upload', channel, job], { timeoutMs: 30 * 60_000 })) as { externalId: string; url: string; paidFlag: boolean | null };
+    if (paid && !r.paidFlag) log.warn(`YouTube ${r.externalId}: paid-promotion box not found in Studio, tick it by hand`);
+    return r;
+  } finally { unlinkSync(job); }
+}
 
 /** Public page of the stream a clip comes from; none for footage (podcast, music). */
 export const streamUrl = (cfg: Pick<StreamerConfig, 'platform' | 'channel' | 'genre'>) =>
@@ -67,8 +82,9 @@ export const streamUrl = (cfg: Pick<StreamerConfig, 'platform' | 'channel' | 'ge
 export function clipText(clip: { title: string | null; transcript: string | null }, cfg: StreamerConfig, platform: AccountPlatform) {
   const settings = loadSettings(), rules = cfg.campaign?.rules;
   const paid = needsDisclosure(cfg.campaign, settings.clip.disclosure), tw = tweaks(undefined, kindFor(cfg));
-  const text = postText(platform, { source: tw.descSource ? streamUrl(cfg) : undefined,
-    title: clip.title ?? fallbackTitle(clip.transcript, cfg.name), streamer: cfg.name, tag: cfg.tag, disclosure: paid && settings.clip.disclosureInText ? settings.clip.disclosureText : null, extra: tw.hashtags, hashtags: (Array.isArray(rules?.hashtags) ? rules.hashtags : []).map(String) }); // CR FTC page: written #ad plus the paid-promotion toggle
+  const title = clip.title ?? fallbackTitle(clip.transcript, cfg.name), quote = fallbackTitle(clip.transcript, '');
+  const text = postText(platform, { source: tw.descSource ? streamUrl(cfg) : undefined, quote: quote.length > 12 && quote !== title ? quote : undefined,
+    title, streamer: cfg.name, tag: cfg.tag, disclosure: paid && settings.clip.disclosureInText ? settings.clip.disclosureText : null, extra: tw.hashtags, hashtags: (Array.isArray(rules?.hashtags) ? rules.hashtags : []).map(String) }); // CR FTC page: written #ad plus the paid-promotion toggle
   return { paid, text };
 }
 
@@ -228,12 +244,14 @@ export async function publishClip(db: Db, { clipId, accountId }: { clipId: numbe
   const { paid, text } = clipText(clip, cfg, account.platform as AccountPlatform);
   const pp = viaPostpeer(account.platform);
   if (!pp && account.platform === 'instagram') return log.warn('Instagram posting needs POSTPEER_API_KEY');
-  const token = pp ? '' : await accessToken(accountId, account.platform as Platform);
+  const studio = studioChannel(account);
+  const token = pp || studio ? '' : await accessToken(accountId, account.platform as Platform);
   // Reserve the post row before uploading: if the process dies mid-upload, the retry sees the row and does not post twice.
   const postId = db.insert(posts).values({ clipId, accountId, platform: account.platform, postedAt: now }).returning({ id: posts.id }).get().id;
   let r: { externalId: string; url: string | null };
   try {
     r = pp ? await postpeerPublish({ platform: account.platform as 'tiktok' | 'instagram', accountName: account.name, file: clip.filePath, content: text.title, paid, key: `clip-${clipId}-account-${accountId}` })
+      : studio ? await youtubeStudio(studio, clip.filePath, text, paid, `${clipId}-${accountId}`)
       : account.platform === 'youtube' ? await youtube(token, clip.filePath, text, paid) : await tiktok(token, clip.filePath, text, paid);
   } catch (e) {
     db.delete(posts).where(eq(posts.id, postId)).run(); // clean failure: nothing went up, so the retry may post again

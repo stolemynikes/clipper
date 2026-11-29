@@ -53,8 +53,8 @@ def ensure_chrome() -> bool:
     raise SystemExit(json.dumps({"error": "Chrome debug port did not open"}))
 
 
-def with_page(fn):
-    """Runs fn on the one CR tab. The site is opened once (HOME); after that the bot only clicks, like a person."""
+def with_page(fn, host: str = "contentrewards.com", home: str = HOME):
+    """Runs fn on the one CR tab (or the tab on host, e.g. YouTube Studio, which shares this Chrome and its lock). The site is opened once (HOME); after that the bot only clicks, like a person."""
     import msvcrt
     from playwright.sync_api import sync_playwright
     LOCK.parent.mkdir(parents=True, exist_ok=True)
@@ -71,10 +71,10 @@ def with_page(fn):
         with sync_playwright() as pw:
             browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")
             ctx = browser.contexts[0]
-            page = next((p for p in ctx.pages if "contentrewards.com" in p.url), None)
+            page = next((p for p in ctx.pages if host in p.url), None)
             if not page:
                 page = ctx.new_page()
-                page.goto(HOME, wait_until="networkidle", timeout=60_000)
+                page.goto(home, wait_until="networkidle", timeout=60_000)
             page.bring_to_front()
             try:  # full screen, also when the owner left the window small
                 cdp = ctx.new_cdp_session(page)

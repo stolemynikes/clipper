@@ -5,7 +5,7 @@ import type { Db } from '../../db/client.ts';
 import { accounts, posts, stats } from '../../db/schema.ts';
 import { logger } from '../../log.ts';
 import type { Platform } from '../../review/setup.ts';
-import { accessToken } from '../publisher/oauth.ts';
+import { accessToken, hasToken } from '../publisher/oauth.ts';
 import { tiktokApi } from '../publisher/publish.ts';
 import { hasPostpeer, postpeerStats, statsDue } from '../publisher/postpeer.ts';
 
@@ -19,7 +19,10 @@ export const chunk = <T>(a: T[], n: number) => Array.from({ length: Math.ceil(a.
 async function youtube(token: string, rows: Row[]) {
   const out = new Map<string, Count>();
   for (const part of chunk(rows, 50)) {
-    const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${part.map((p) => p.externalId).join(',')}`, { headers: { authorization: `Bearer ${token}` } });
+    // No token (Studio uploads): public stats with the API key.
+    const ids = part.map((p) => p.externalId).join(',');
+    const r = token ? await fetch(`https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${ids}`, { headers: { authorization: `Bearer ${token}` } })
+      : await fetch(`https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${ids}&key=${process.env.YOUTUBE_API_KEY ?? ''}`);
     if (!r.ok) throw new Error(`YouTube stats failed: ${r.status}`);
     for (const v of ((await r.json()) as { items?: { id: string; statistics: { viewCount?: string; likeCount?: string } }[] }).items ?? []) {
       out.set(v.id, { views: Number(v.statistics.viewCount ?? 0), likes: v.statistics.likeCount ? Number(v.statistics.likeCount) : null });
@@ -70,7 +73,7 @@ export async function trackOnce(db: Db, now = new Date()) {
   for (const r of rows.filter((x) => !x.externalId.startsWith('pp:'))) byAccount.set(r.accountId, [...(byAccount.get(r.accountId) ?? []), r]);
   for (const [accountId, list] of byAccount) {
     try {
-      const token = await accessToken(accountId, list[0].platform);
+      const token = list[0].platform === 'youtube' && !hasToken(accountId) ? '' : await accessToken(accountId, list[0].platform);
       const counts = list[0].platform === 'youtube' ? await youtube(token, list) : await tiktok(db, token, list);
       for (const p of list) {
         const c = counts.get(p.externalId);

@@ -141,3 +141,8 @@ test('title examples lose hashtags and "| Channel" tails', async () => {
   assert.match(p, /"Who is this guy\? 🚬", "this guy is TOO good"/);
   assert.doesNotMatch(p, /Gorgc|#dota2|#pummelparty/);
 });
+
+test('postText: YouTube description opens with a real quote from the clip', () => {
+  const d = postText('youtube', { title: 'He hit the shot', streamer: 'Clix', tag: '@Clix', disclosure: '#ad', quote: 'no way that just happened', source: 'https://www.twitch.tv/clix' }).description;
+  assert.equal(d, '"no way that just happened"\n\nClip from: https://www.twitch.tv/clix\n\n#ad @Clix #Clix #shorts');
+});
