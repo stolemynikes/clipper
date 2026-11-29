@@ -11,6 +11,7 @@ export interface AssOptions {
   words: Word[];
   durationSec: number;
   tag: string;
+  tagY?: number; // center y of the streamer tag, centered across; default 1560: under the captions, above the app's bottom text
   disclosure?: string | null; // e.g. "#ad", shown for disclosureSec at the start
   disclosureSec?: number;
   hook?: string | null;
@@ -128,10 +129,11 @@ export function buildAss(o: AssOptions): string {
     lastSfx = s;
     ev(s, Math.min(e, s + 1.5, o.durationSec), 'Sfx', `{\\pos(540,${y - 120})\\fad(80,150)}*${clean(what)}*`);
   }
-  if (o.tag) ev(0, o.durationSec, 'Tag', `{\\an3\\pos(1050,1890)}${clean(o.tag).toLowerCase()}`);
+  if (o.tag) ev(0, o.durationSec, 'Tag', `{\\an5\\pos(540,${o.tagY ?? 1560})}${clean(o.tag).toLowerCase()}`);
   // Hook: black on yellow card, below the top UI safe zone, short pop-in (micro-animation).
   if (o.hook?.trim()) ev(0, o.durationSec, 'Hook', `{\\pos(540,${o.hookY ?? 470})\\fad(0,200)}${o.hookKey ? hookKeyword(o.hook) : hookText(o.hook)}`);
-  if (o.disclosure) ev(0, o.disclosureSec ?? 3, 'Disclosure', `{\\an3\\pos(1050,1835)}${clean(o.disclosure)}`);
+  // #ad top center for the first seconds (CR FTC 4.3: at the start, clearly visible), under the app's top tabs.
+  if (o.disclosure) ev(0, o.disclosureSec ?? 3, 'Disclosure', `{\\an8\\pos(540,170)}${clean(o.disclosure)}`);
 
   return `[Script Info]
 ScriptType: v4.00+

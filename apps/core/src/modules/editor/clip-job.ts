@@ -288,7 +288,9 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
     const subs = out.replace('.mp4', '.ass');
     const captionY = capY(ch, lay), spot = chatSpot(lay, captionY); // fullcam: a free spot beside the head, null = no box
     writeFileSync(join(dir, subs), buildAss({
-      words: !cfg.captionStyle && genre?.captions === null ? [] : ch.speakerColors ? words : words.map(({ sp: _, ...w }) => w), durationSec, tag: cfg.tag, // music: the song speaks, no lyrics on screen
+      words: !cfg.captionStyle && genre?.captions === null ? [] : ch.speakerColors ? words : words.map(({ sp: _, ...w }) => w), durationSec, tag: cfg.tag,
+      // tag in the middle: under the captions, or above them when they sit low; stack: just above the burst chat
+      tagY: dy ? chatTop - 36 : captionY > 1420 ? captionY - 130 : 1560, // music: the song speaks, no lyrics on screen
       disclosureSec: settings.clip.disclosureSec, chat: burstOn(ch) ? chat : calm,
       // #ad goes in the post text + platform paid-promotion toggle; burned in only if the campaign brief asks for it.
       disclosure: (cfg.campaign?.disclosureInVideo ?? settings.clip.disclosureInVideo) ? disclosure : null,
