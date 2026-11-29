@@ -9,6 +9,7 @@ test('submit: only once, inside 30 min, public, with a link', () => {
   assert.equal(submitBlock({ ...p, submitted: true }, now, false), 'already asked once');
   assert.equal(submitBlock({ ...p, url: null }, now, false), 'no link yet');
   assert.equal(submitBlock({ ...p, postedAt: new Date(now.getTime() - 31 * 60_000) }, now, false), 'over 30 minutes after posting');
+  assert.equal(submitBlock({ ...p, externalId: 'label:abc' }, now, false), 'Instagram paid-partnership label not added yet');
   assert.equal(submitBlock({ ...p, platform: 'tiktok' }, now, true), 'TikTok post is private');
   assert.equal(submitBlock({ ...p, platform: 'tiktok' }, now, false), null);
 });

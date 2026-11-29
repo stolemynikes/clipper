@@ -15,7 +15,7 @@ import { logger } from '../log.ts';
 
 const log = logger('setup');
 export type Platform = 'youtube' | 'tiktok'; // platforms with our own OAuth app
-export type AccountPlatform = Platform | 'instagram'; // Instagram only via PostPeer
+export type AccountPlatform = Platform | 'instagram'; // Instagram via PostPeer or its own logged-in Chrome
 const KINDS = ['streamers', 'talk', 'music', 'product'] as const;
 const isKind = (k: unknown): k is (typeof KINDS)[number] => KINDS.includes(k as never);
 const LOGIN: Record<AccountPlatform, string> = { tiktok: 'https://www.tiktok.com/login', youtube: 'https://accounts.google.com/', instagram: 'https://www.instagram.com/accounts/login/' };
@@ -109,7 +109,7 @@ function titleTest(db: Db) {
 
 export const keysSet = (p: Platform) => Boolean(process.env[APPS[p].idKey] && process.env[APPS[p].secretKey]);
 
-/** How an account posts: via PostPeer, needs PostPeer first (Instagram), or our own OAuth app. */
+/** How an account posts: via PostPeer, needs PostPeer or its own logged-in Chrome (Instagram), or our own OAuth app. */
 export const accountVia = (platform: string) =>
   platform === 'instagram' && !hasPostpeer() ? 'needs_postpeer' : platform !== 'youtube' && hasPostpeer() ? 'postpeer' : 'oauth';
 // Relative everywhere: YouTube's redirect stays loopback, so a phone login ends on an error page whose address the owner pastes back (/setup/paste).

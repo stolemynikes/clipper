@@ -185,7 +185,7 @@ function AccountCard({ a, data }: { a: Account; data: AccountsData }) {
     catch (e) { toast({ text: e instanceof Error && e.message.length > 3 ? e.message : 'That did not work. Try again.', tone: 'info' }); }
     setOpening(false);
   };
-  const [tone, label] = a.via === 'postpeer' ? ['var(--color-up)', 'Via PostPeer'] : a.via === 'needs_postpeer' ? ['var(--color-warn)', 'Needs PostPeer']
+  const [tone, label] = a.via === 'postpeer' ? ['var(--color-up)', 'Via PostPeer'] : a.via === 'needs_postpeer' && !a.studio ? ['var(--color-warn)', 'Not connected']
     : a.connected ? ['var(--color-up)', 'Connected'] : ['var(--color-warn)', 'Not connected'];
   return (
     <motion.section layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.2 }} className="card flex flex-col gap-4">
@@ -199,11 +199,11 @@ function AccountCard({ a, data }: { a: Account; data: AccountsData }) {
         <div className="flex flex-col"><span className="text-m">{a.pool ? 'Pays' : 'Earned'}</span><span className={`num font-semibold text-lg ${a.earned > 0 ? 'text-up' : ''}`}>{a.pool ? 'At the end' : money(a.earned)}</span></div>
       </div>
       {a.via === 'postpeer' ? <p className="text-[13px] text-m m-0">Connect or change it on <a href="https://postpeer.dev" target="_blank" rel="noopener">postpeer.dev</a>.</p>
-        : a.via === 'needs_postpeer' ? <p className="text-[13px] text-warn m-0">{a.label} posts go through PostPeer. Add its key to .env first.</p>
+        : a.via === 'needs_postpeer' ? (a.studio ? null : <p className="text-[13px] text-warn m-0">Press Log in and sign in to {a.label} in that window. Snip then posts from it.</p>)
         : !app?.ready && !a.studio ? <p className="text-[13px] text-warn m-0">Set up the {app?.label ?? a.label} app below first.</p>
         : a.platform === 'youtube' && !a.connected && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? <PasteBack /> : null}
       <div className="flex flex-wrap gap-2 mt-auto">
-        {a.studio ? <span className="flex-1 self-center text-[13px] text-m">Uploads through {a.platform === 'tiktok' ? 'TikTok' : 'YouTube'} Studio in Snip's Chrome</span> : a.via === 'oauth' ? (app?.ready
+        {a.studio ? <span className="flex-1 self-center text-[13px] text-m">{a.platform === 'instagram' ? "Posts through Instagram in Snip's Chrome when you press Post" : `Uploads through ${a.platform === 'tiktok' ? 'TikTok' : 'YouTube'} Studio in Snip's Chrome`}</span> : a.via === 'oauth' ? (app?.ready
           ? <a href={a.connectUrl} className={`btn flex-1 no-underline ${a.connected ? '' : 'btn-1'}`}><Icon name="link" size={16} />{a.connected ? 'Connect again' : 'Connect account'}</a>
           : <button className="btn flex-1" disabled><Icon name="link" size={16} />Connect account</button>) : <span className="flex-1" />}
         {a.platform !== 'youtube' ? <button className="btn" onClick={openLogin} disabled={opening} aria-busy={opening} title="Opens this account's own Chrome window on the PC">

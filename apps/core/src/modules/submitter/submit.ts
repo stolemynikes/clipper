@@ -17,8 +17,9 @@ const log = logger('submitter');
 const WINDOW_MS = 30 * 60_000; // Terms 7.12: submit within 30 minutes of posting
 
 /** Why a post must not be submitted, or null. One campaign per post and never twice (Terms 7.11); must be public. */
-export function submitBlock(p: { url: string | null; submitted: boolean; postedAt: Date | null; platform: string }, now: Date, tiktokPrivate: boolean): string | null {
+export function submitBlock(p: { url: string | null; submitted: boolean; postedAt: Date | null; platform: string; externalId?: string | null }, now: Date, tiktokPrivate: boolean): string | null {
   if (!p.url) return 'no link yet';
+  if (p.externalId?.startsWith('label:')) return 'Instagram paid-partnership label not added yet';
   if (p.submitted) return 'already asked once';
   if (!p.postedAt || now.getTime() - p.postedAt.getTime() > WINDOW_MS) return 'over 30 minutes after posting';
   if (p.platform === 'tiktok' && tiktokPrivate) return 'TikTok post is private';

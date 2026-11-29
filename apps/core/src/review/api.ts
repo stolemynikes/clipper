@@ -18,7 +18,7 @@ import { existsSync } from 'node:fs';
 import { desc, eq, gte, inArray, and } from 'drizzle-orm';
 import { accounts as accountRows, clips, moments, posts as postRows } from '../db/schema.ts';
 import { sourceContext } from '../modules/vod-clipper/analyze.ts';
-import { campaignAllows, canUpload, clipText, studioChannel, tiktokBrowser } from '../modules/publisher/publish.ts';
+import { LABEL_PENDING, campaignAllows, canUpload, clipText, igBrowser, studioChannel, tiktokBrowser } from '../modules/publisher/publish.ts';
 import type { AccountPlatform } from './setup.ts';
 import { blurb, PAGE as CR_PAGE, cachedDiscover, cachedKinds, crState, budgetDaysLeft, twitchOf, whyNot } from '../modules/scout/scout.ts';
 
@@ -179,7 +179,7 @@ async function accounts(db: Db) {
   for (const p of posts) if (p.postedAt && p.postedAt >= Date.now() - 30 * DAY) { const d = new Date(p.postedAt), h = hours[(d.getDay() + 6) % 7][d.getHours()]; h.views += p.views ?? 0; h.posts++; }
   return {
     limit: loadSettings().limits.maxPostsPerAccountPerDay, hours: hours.map((d) => d.map((h) => (h.posts ? Math.round(h.views / h.posts) : null))),
-    accounts: await Promise.all(accountStats(db).map(async (a) => ({ ...a, channel: a.platform === 'youtube' ? await channelInfo(process.env[`YOUTUBE_CHANNEL_${a.id}`]) : null, label: LABEL[a.platform], connected: canUpload(a), studio: Boolean(studioChannel(a)) || tiktokBrowser(a), today: today(a.id), via: accountVia(a.platform), connectUrl: connectUrl(a) }))),
+    accounts: await Promise.all(accountStats(db).map(async (a) => ({ ...a, channel: a.platform === 'youtube' ? await channelInfo(process.env[`YOUTUBE_CHANNEL_${a.id}`]) : null, label: LABEL[a.platform], connected: canUpload(a), studio: Boolean(studioChannel(a)) || tiktokBrowser(a) || igBrowser(a), today: today(a.id), via: accountVia(a.platform), connectUrl: connectUrl(a) }))),
     ...setupInfo(db),
   };
 }
@@ -201,7 +201,8 @@ function ready(db: Db) {
         // one clip goes to one account per platform (CR "reused content"), so hide the others once it is up somewhere
         .filter((a) => !done.some((p) => p.platform === a.platform && p.accountId !== a.id))
         .map((a) => ({ id: a.id, platform: a.platform, label: LABEL[a.platform], name: a.name, canPost: canUpload(a),
-          url: done.find((p) => p.accountId === a.id)?.url ?? null, posted: done.some((p) => p.accountId === a.id), text: clipText(clip, cfg, a.platform as AccountPlatform).text })),
+          url: done.find((p) => p.accountId === a.id)?.url ?? null, posted: done.some((p) => p.accountId === a.id),
+          labelPending: done.some((p) => p.accountId === a.id && Boolean(p.externalId?.startsWith(LABEL_PENDING))), text: clipText(clip, cfg, a.platform as AccountPlatform).text })),
     }];
   }).sort((a, b) => Number(a.accounts.every((x) => x.posted)) - Number(b.accounts.every((x) => x.posted)));
 }

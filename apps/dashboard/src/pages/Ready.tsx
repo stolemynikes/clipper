@@ -14,11 +14,11 @@ function CopyBtn({ text, what }: { text: string; what: string }) {
 
 function AccountRow({ clip, a }: { clip: ReadyClip; a: ReadyAccount }) {
   const qc = useQueryClient(), toast = useToast(), [busy, setBusy] = useState(''), [link, setLink] = useState('');
-  const act = async (what: 'post' | 'link') => {
+  const act = async (what: 'post' | 'link' | 'label') => {
     setBusy(what);
     try {
       await post(`/ready/${clip.id}/${what}/${a.id}`, what === 'link' ? { url: link } : undefined);
-      toast({ text: what === 'post' ? `Posted to ${a.label}` : 'Link saved. Views are tracked from now on.', tone: 'up' });
+      toast({ text: what === 'post' ? `Posted to ${a.label}` : what === 'label' ? 'Thanks. Snip sends it to the campaign now.' : 'Link saved. Views are tracked from now on.', tone: 'up' });
       setLink(''); await qc.invalidateQueries({ queryKey: ['ready'] });
     } catch (e) { toast({ text: (e as Error).message, tone: 'info' }); }
     finally { setBusy(''); }
@@ -32,6 +32,10 @@ function AccountRow({ clip, a }: { clip: ReadyClip; a: ReadyAccount }) {
         {a.posted ? (a.url ? <a href={a.url} target="_blank" rel="noreferrer" className="btn !h-11"><Icon name="link" size={16} />Open post</a> : <span className="text-sm text-m">Posted, link comes soon</span>)
           : a.canPost ? <button className="btn btn-1 !h-11" disabled={!!busy || !clip.file} onClick={() => act('post')}><Icon name="upload" size={16} />{busy === 'post' ? 'Posting…' : 'Post'}</button> : null}
       </div>
+      {a.posted && a.labelPending ? <div className="flex flex-wrap items-center gap-3 p-3 rounded-[12px] bg-s border border-line">
+        <p className="flex-1 min-w-[240px] m-0 text-sm text-warn">In the Instagram app open this Reel, tap ⋯ › Edit › Add paid partnership label › Done. Then tap Label added, within 30 minutes of posting.</p>
+        <button className="btn btn-1 !h-11" disabled={!!busy} onClick={() => act('label')}><Icon name="check" size={16} />{busy === 'label' ? 'Saving…' : 'Label added'}</button>
+      </div> : null}
       {a.posted ? null : <>
         <pre className="m-0 p-3 rounded-[12px] bg-s border border-line text-sm whitespace-pre-wrap break-words font-[inherit]">{caption}</pre>
         <div className="flex flex-wrap gap-2"><CopyBtn text={caption} what={a.platform === 'youtube' ? 'Title and text' : 'Caption'} /></div>

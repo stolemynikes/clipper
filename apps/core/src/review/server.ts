@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { Db } from '../db/client.ts';
 import { logger } from '../log.ts';
 import { body, setupRoute } from './setup.ts';
-import { addManualPost, publishClip } from '../modules/publisher/publish.ts';
+import { addManualPost, labelAdded, publishClip } from '../modules/publisher/publish.ts';
 import { posts } from '../db/schema.ts';
 import { and, eq } from 'drizzle-orm';
 import { campaignsRoute } from './campaigns.ts';
@@ -150,7 +150,7 @@ function route(db: Db, req: IncomingMessage, res: ServerResponse) {
     try { saveSetting(url.searchParams.get('key') ?? '', url.searchParams.get('value') ?? ''); return res.writeHead(204).end(); }
     catch (e) { return res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end((e as Error).message); }
   }
-  const rp = /^\/ready\/(\d+)\/(post|link)\/(\d+)$/.exec(url.pathname);
+  const rp = /^\/ready\/(\d+)\/(post|link|label)\/(\d+)$/.exec(url.pathname);
   if (rp) return readyAction(db, req, res, Number(rp[1]), rp[2], Number(rp[3]));
   const tog = /^\/toggle\/(study|learn|claude|practice)\/(on|off)$/.exec(url.pathname);
   if (tog) { if (tog[1] === 'practice') setPractice(tog[2] === 'on'); else setOff(tog[1] as Toggle, tog[2] === 'off'); return res.writeHead(204).end(); }
@@ -161,6 +161,7 @@ function route(db: Db, req: IncomingMessage, res: ServerResponse) {
 async function readyAction(db: Db, req: IncomingMessage, res: ServerResponse, clipId: number, what: string, accountId: number) {
   const fail = (code: number, msg: string) => res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8' }).end(msg);
   try {
+    if (what === 'label') { labelAdded(db, clipId, accountId); return res.writeHead(204).end(); }
     if (what === 'link') { addManualPost(db, clipId, accountId, String((await body(req)).url ?? '')); return res.writeHead(204).end(); }
     await publishClip(db, { clipId, accountId });
     if (db.select().from(posts).where(and(eq(posts.clipId, clipId), eq(posts.accountId, accountId))).get()) return res.writeHead(204).end();

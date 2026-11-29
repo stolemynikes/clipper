@@ -62,8 +62,12 @@ const viaPostpeer = (platform: string) => platform !== 'youtube' && hasPostpeer(
 export const studioChannel = (a: { id: number; platform: string }) => a.platform === 'youtube' && !hasToken(a.id) ? process.env[`YOUTUBE_CHANNEL_${a.id}`] : undefined;
 /** TikTok upload through TikTok Studio in the account's own Chrome profile (made by "Log in" on the Accounts tab), when there is no API route. */
 export const tiktokBrowser = (a: { id: number; platform: string }) => a.platform === 'tiktok' && !viaPostpeer(a.platform) && !hasToken(a.id) && existsSync(join(paths.dataDir, 'accounts', `${a.id}-chrome`));
-/** True when Snip can upload to this account itself (PostPeer, a saved token, YouTube Studio or TikTok Studio in its own Chrome). */
-export const canUpload = (a: { id: number; platform: string }) => viaPostpeer(a.platform) || hasToken(a.id) || Boolean(studioChannel(a)) || tiktokBrowser(a);
+/** Instagram Reel upload through instagram.com in the account's own Chrome profile, when there is no PostPeer. */
+export const igBrowser = (a: { id: number; platform: string }) => a.platform === 'instagram' && !viaPostpeer(a.platform) && existsSync(join(paths.dataDir, 'accounts', `${a.id}-chrome`));
+/** True when Snip can upload to this account itself (PostPeer, a saved token, YouTube Studio, TikTok Studio or Instagram in its own Chrome). */
+export const canUpload = (a: { id: number; platform: string }) => viaPostpeer(a.platform) || hasToken(a.id) || Boolean(studioChannel(a)) || tiktokBrowser(a) || igBrowser(a);
+/** externalId of an Instagram post whose paid-partnership label the owner still has to add in the phone app; the CR submit waits for it. */
+export const LABEL_PENDING = 'label:';
 
 /** Upload through YouTube Studio (workers/yt_browser.py). It refuses when Studio shows another channel. */
 /** Studio Details for a streamer: category by kind, English, one playlist per streamer (more watch time per viewer). */
@@ -90,6 +94,24 @@ async function tiktokStudio(accountId: number, file: string, caption: string, pa
     const r = JSON.parse(await runCmd(paths.pythonBin, ['-I', '-X', 'utf8', join(paths.rootDir, 'workers', 'tiktok_browser.py'), 'upload', String(accountId), job], { timeoutMs: 30 * 60_000 })) as { externalId: string | null; url: string | null };
     if (!r.url) log.warn(`TikTok clip ${key} is posted but its link was not found yet; paste it on Ready to post`);
     return { externalId: r.externalId ?? '', url: r.url };
+  } finally { unlinkSync(job); }
+}
+
+/** The owner added Instagram's paid-partnership label in the app: release the held CR submit. */
+export function labelAdded(db: Db, clipId: number, accountId: number) {
+  const p = db.select().from(posts).where(and(eq(posts.clipId, clipId), eq(posts.accountId, accountId))).get();
+  if (!p?.externalId?.startsWith(LABEL_PENDING)) throw new Error('No Instagram post of this clip waits for its label');
+  db.update(posts).set({ externalId: null }).where(eq(posts.id, p.id)).run();
+  enqueue(db, 'post.submit', { postId: p.id });
+}
+
+async function instagramWeb(accountId: number, file: string, caption: string, key: string) {
+  const job = join(paths.dataDir, `ig-upload-${key}.json`);
+  writeFileSync(job, JSON.stringify({ file, caption }));
+  try {
+    const r = JSON.parse(await runCmd(paths.pythonBin, ['-I', '-X', 'utf8', join(paths.rootDir, 'workers', 'ig_browser.py'), 'upload', String(accountId), job], { timeoutMs: 30 * 60_000 })) as { shortcode: string | null; url: string | null };
+    if (!r.url) log.warn(`Instagram clip ${key} is posted but its link was not found yet; paste it on Ready to post`);
+    return { externalId: r.shortcode ?? '', url: r.url };
   } finally { unlinkSync(job); }
 }
 
@@ -173,7 +195,8 @@ export function queuePublish(db: Db, clipId: number) {
   const on = loadSettings().platforms;
   const sid = source.streamerId, kind = kindOf(cfg);
   const ready = db.select().from(accounts).all().filter((a) => accountFits(a, sid, kind))
-    .filter((a) => on[a.platform] && campaignAllows(cfg.campaign?.rules, a.platform) && canUpload(a));
+    // Instagram from the browser only goes up when the owner presses Post: the label step needs them awake within 30 minutes.
+    .filter((a) => on[a.platform] && campaignAllows(cfg.campaign?.rules, a.platform) && canUpload(a) && !igBrowser(a));
   if (!ready.length) {
     log.warn(`publish: clip ${clipId} has no ${kind} account`);
     bark('Not posted', `Clip ${clipId} is approved, but there is no ${kind} account to post it on. Add one under Money.`).catch(() => {});
@@ -262,9 +285,9 @@ export async function publishClip(db: Db, { clipId, accountId }: { clipId: numbe
   if (politicsBlocked(account.platform, `${clip.title ?? ''} ${clip.transcript ?? ''}`)) return log.warn(`clip ${clipId} touches politics, not posted to ${account.platform} (campaign rule)`);
   const { paid, text } = clipText(clip, cfg, account.platform as AccountPlatform);
   const pp = viaPostpeer(account.platform);
-  if (!pp && account.platform === 'instagram') return log.warn('Instagram posting needs POSTPEER_API_KEY');
-  const studio = studioChannel(account), ttBrowser = tiktokBrowser(account);
-  const token = pp || studio || ttBrowser ? '' : await accessToken(accountId, account.platform as Platform);
+  const studio = studioChannel(account), ttBrowser = tiktokBrowser(account), ig = igBrowser(account);
+  if (!pp && !ig && account.platform === 'instagram') return log.warn('Instagram posting needs POSTPEER_API_KEY or a logged-in Chrome (Log in on Accounts)');
+  const token = pp || studio || ttBrowser || ig ? '' : await accessToken(accountId, account.platform as Platform);
   // Reserve the post row before uploading: if the process dies mid-upload, the retry sees the row and does not post twice.
   const postId = db.insert(posts).values({ clipId, accountId, platform: account.platform, postedAt: now }).returning({ id: posts.id }).get().id;
   let r: { externalId: string; url: string | null };
@@ -272,13 +295,17 @@ export async function publishClip(db: Db, { clipId, accountId }: { clipId: numbe
     r = pp ? await postpeerPublish({ platform: account.platform as 'tiktok' | 'instagram', accountName: account.name, file: clip.filePath, content: text.title, paid, key: `clip-${clipId}-account-${accountId}` })
       : studio ? await youtubeStudio(studio, clip.filePath, text, paid, `${clipId}-${accountId}`, studioDetails(cfg))
       : ttBrowser ? await tiktokStudio(accountId, clip.filePath, text.title, paid, `${clipId}-${accountId}`) // the worker refuses to post a paid clip without TikTok's disclosure
+      : ig ? await instagramWeb(accountId, clip.filePath, text.title, `${clipId}-${accountId}`)
       : account.platform === 'youtube' ? await youtube(token, clip.filePath, text, paid) : await tiktok(token, clip.filePath, text, paid);
   } catch (e) {
     db.delete(posts).where(eq(posts.id, postId)).run(); // clean failure: nothing went up, so the retry may post again
     throw e;
   }
-  db.update(posts).set({ url: r.url, externalId: r.externalId }).where(eq(posts.id, postId)).run();
-  if (r.url) enqueue(db, 'post.submit', { postId });
+  // The web uploader has no paid-partnership label (CR FTC Terms want it): hold the submit until the owner adds it in the app.
+  const label = ig && paid && r.url;
+  db.update(posts).set({ url: r.url, externalId: label ? `${LABEL_PENDING}${r.externalId}` : ig ? null : r.externalId }).where(eq(posts.id, postId)).run();
+  if (label) bark(`Add the label · Instagram`, 'Open the Reel in the Instagram app: ⋯ > Edit > Add paid partnership label > Done. Then tap "Label added" on Ready to post, within 30 minutes.', { url: r.url!, level: 'timeSensitive' }).catch(() => {});
+  else if (r.url) enqueue(db, 'post.submit', { postId });
   // TikTok gives the link only after processing; check early so the campaign submit stays inside its 30-minute window.
   else for (const min of [3, 10, 20]) enqueue(db, 'post.track', {}, { runAt: new Date(now.getTime() + min * 60_000) });
   db.update(clips).set({ status: 'posted' }).where(eq(clips.id, clipId)).run();

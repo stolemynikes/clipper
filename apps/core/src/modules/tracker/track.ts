@@ -74,6 +74,7 @@ export async function trackOnce(db: Db, now = new Date()) {
   for (const [accountId, list] of byAccount) {
     // shortcut: browser-posted TikTok views are not tracked yet (no API token), read them from Studio when that matters
     if (list[0].platform === 'tiktok' && !hasToken(accountId)) continue;
+    if ((list[0].platform as string) === 'instagram') continue; // shortcut: no Instagram stats route without PostPeer or the Graph API
     try {
       const token = list[0].platform === 'youtube' && !hasToken(accountId) ? '' : await accessToken(accountId, list[0].platform);
       const counts = list[0].platform === 'youtube' ? await youtube(token, list) : await tiktok(db, token, list);
