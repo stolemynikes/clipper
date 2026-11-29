@@ -241,7 +241,8 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const genre = isFootage(cfg) && cfg.genre ? GENRES[cfg.genre] : undefined;
   const title = old || proof ? null : await makeTitle(transcript, cfg.name, pickStyle(styleStats(db)), kind); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
   const sfx = (music?.sfx ?? []).map(([a, b, w]) => [a - lead, b - lead, w] as [number, number, string]).filter(([a]) => a >= 0);
-  const musicRel = (isFootage(cfg) ? [] : [...music?.musicSec ?? [], ...((music?.stemRatio ?? 0) >= MUSIC_WARN ? music?.stemSec ?? [] : [])]).map(([a, b]) => [Math.max(0, a - lead), b - lead] as [number, number]).filter(([, b]) => b > 0);
+  // Stem spans get one YAMNet hop (~1 s) of tail: on moment 965 a song ran one frame past its span and stayed louder than the voice.
+  const musicRel = (isFootage(cfg) ? [] : [...music?.musicSec ?? [], ...((music?.stemRatio ?? 0) >= MUSIC_WARN ? (music?.stemSec ?? []).map(([a, b]) => [a, b + 1] as [number, number]) : [])]).map(([a, b]) => [Math.max(0, a - lead), b - lead] as [number, number]).filter(([, b]) => b > 0);
   // The music detector only hears music in the gaps (speech masks it), so any music span counts for the whole clip.
   const quiet = quietMusic(musicRel, words), talk = musicRel.length ? speechInMusic([[0, durationSec]], words) : [];
   // Default for third-party music: music stem -12 dB under speech and in the music-only gaps; game sound elsewhere untouched.
