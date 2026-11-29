@@ -50,6 +50,17 @@ def type_human(page, text: str) -> None:
         time.sleep(random.uniform(0.04, 0.16) + (random.uniform(0.2, 0.7) if ch in " .,!?" and random.random() < 0.15 else 0))
 
 
+def wheel(page, px: int) -> None:
+    """Wheel-scrolls px (negative = up) in uneven turns, like a hand on a mouse; the pointer must be over the dialog."""
+    sign, left = (1 if px > 0 else -1), abs(px)
+    while left > 0:
+        step = min(left, random.randint(120, 360))
+        page.mouse.wheel(0, sign * step)
+        left -= step
+        time.sleep(random.uniform(0.08, 0.35))
+    pause(0.4, 1.2)
+
+
 def set_text(page, sel: str, text: str) -> None:
     box = page.locator(sel).first
     human_click(page, box)
@@ -154,19 +165,23 @@ def upload(channel: str, job_file: str) -> dict:
         pause(1.5, 3)
         set_text(page, "#title-textarea #textbox", job["title"][:100])
         set_text(page, "#description-textarea #textbox", job["description"][:5000])
+        wheel(page, random.randint(250, 500))  # look further down the form before the next fields
         if job.get("playlist"):
             add_playlist(page, job["playlist"])
             pause(0.8, 1.8)
         radio(page, "VIDEO_MADE_FOR_KIDS_NOT_MFK")
         pause(0.8, 1.8)
         flagged = paid_flag(page) if job.get("paid") else None
+        wheel(page, random.randint(300, 600))
         show_more(page)
+        wheel(page, random.randint(200, 450))
         if job.get("language"):
             pick(page, "ytcp-form-language-input#language-input ytcp-dropdown-trigger", job["language"])
             pause(0.8, 1.8)
         if job.get("category"):
             pick(page, "ytcp-form-select#category ytcp-dropdown-trigger", f'CREATOR_VIDEO_CATEGORY_{job["category"]}')
             pause(0.8, 1.8)
+        wheel(page, -random.randint(600, 1200))  # back up to check the top before Next
         link = page.locator('ytcp-video-info a[href*="youtu"]').first
         link.wait_for(timeout=120_000)
         url = link.get_attribute("href") or ""
