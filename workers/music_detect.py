@@ -81,8 +81,10 @@ def stem_music(path: str) -> dict:
     import tempfile
     from separate import separate
     with tempfile.TemporaryDirectory(dir=os.environ.get("TEMP")) as tmp:
-        vo, mu = os.path.join(tmp, "v.wav"), os.path.join(tmp, "m.wav")
-        separate(path, vo, mu)
+        vo, mu, norm = os.path.join(tmp, "v.wav"), os.path.join(tmp, "m.wav"), os.path.join(tmp, "n.wav")
+        # YAMNet is level-sensitive: at -6 dB the stem of clip 846 read 0 instead of 0.167. Measure at clip loudness (render loudnorm).
+        subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", path, "-vn", "-af", "loudnorm=I=-14:LRA=7:TP=-1.5", "-ar", "44100", norm], check=True)
+        separate(norm, vo, mu)
         audio = load_audio(mu)
     if not audio.size:
         return {"stemRatio": 0, "stemSec": []}

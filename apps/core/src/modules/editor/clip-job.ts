@@ -171,6 +171,8 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const disclosure = needsDisclosure(cfg.campaign, settings.clip.disclosure) ? settings.clip.disclosureText : null;
   const transcript = words.map((w) => w.w).join(' ');
   const music = await detectMusic(src);
+  // Stem share over the clip window, not the longer download: on moment 899 the section read 0.048, the clip 0.167.
+  if (music?.stemSec) music.stemRatio = music.stemSec.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, cut) - Math.max(a, lead)), 0) / durationSec;
   // Kept on the moment (blocked ones too) so later moments of this stream can tell game music from a song.
   if (music && !proof) { moment.signals = { ...(moment.signals ?? {}), musicRatio: music.musicRatio }; db.update(moments).set({ signals: moment.signals }).where(eq(moments.id, momentId)).run(); }
   // shortcut: moments blocked before 3 others were measured stay skipped; re-queue them if game-music streams lose clips
@@ -201,7 +203,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   let layout = isFootage(cfg) ? await footageLayout(src, cfg, lead, cut) : await detectLayout(src, cfg.facecam ?? null, lead, cut);
   // 2+ people on screen: caption colour per speaker, only when live or a tested proposal wants it (owner: test first).
   if ((layout.faces ?? 0) >= 2 && (live.speakerColors || props.some((p) => p.change.speakerColors))) await tagSpeakers(src, lead, cut, words);
-  if (proof) log.info(`proof layout: ${JSON.stringify(layout)}; music spans: ${JSON.stringify(music?.musicSec ?? [])}`); // why a proposal does or does not change the output
+  if (proof) log.info(`proof layout: ${JSON.stringify(layout)}; music spans: ${JSON.stringify(music?.musicSec ?? [])}; stem ${music?.stemRatio ?? '-'} ${JSON.stringify(music?.stemSec ?? [])} in ${lead.toFixed(1)}-${cut.toFixed(1)}`); // why a proposal does or does not change the output
   if (layout.fit === 'full' && !proof) {
     // Static page (website, tweet) under the cam: watches worse than gameplay or a face, so it ranks lower in review.
     db.update(moments).set({ score: moment.score * WEBSITE_PENALTY, signals: { ...(moment.signals ?? {}), website: 1 } }).where(eq(moments.id, momentId)).run();
