@@ -64,9 +64,16 @@ const studioChannel = (a: { id: number; platform: string }) => a.platform === 'y
 export const canUpload = (a: { id: number; platform: string }) => viaPostpeer(a.platform) || hasToken(a.id) || Boolean(studioChannel(a));
 
 /** Upload through YouTube Studio (workers/yt_browser.py). It refuses when Studio shows another channel. */
-async function youtubeStudio(channel: string, file: string, t: { title: string; description: string }, paid: boolean, key: string) {
+/** Studio Details for a streamer: category by kind, English, one playlist per streamer (more watch time per viewer). */
+export const studioDetails = (cfg: Pick<StreamerConfig, 'name' | 'platform' | 'genre'>) => ({
+  category: ({ gaming: 'GADGETS', music: 'MUSIC', talk: 'ENTERTAINMENT' } as const)[kindFor(cfg)], // Studio's id for "Gaming" is CREATOR_VIDEO_CATEGORY_GADGETS
+  language: 'en', // shortcut: every channel posts English clips now; read the transcript language when a non-English streamer joins
+  playlist: `${cfg.name} clips`,
+});
+
+async function youtubeStudio(channel: string, file: string, t: { title: string; description: string }, paid: boolean, key: string, details: ReturnType<typeof studioDetails>) {
   const job = join(paths.dataDir, `yt-upload-${key}.json`);
-  writeFileSync(job, JSON.stringify({ file, title: t.title, description: t.description, paid, visibility: process.env.YOUTUBE_STUDIO_VISIBILITY || 'PUBLIC' }));
+  writeFileSync(job, JSON.stringify({ ...details, file, title: t.title, description: t.description, paid, visibility: process.env.YOUTUBE_STUDIO_VISIBILITY || 'PUBLIC' }));
   try {
     const r = JSON.parse(await runCmd(paths.pythonBin, ['-I', '-X', 'utf8', join(paths.rootDir, 'workers', 'yt_browser.py'), 'upload', channel, job], { timeoutMs: 30 * 60_000 })) as { externalId: string; url: string; paidFlag: boolean | null };
     if (paid && !r.paidFlag) log.warn(`YouTube ${r.externalId}: paid-promotion box not found in Studio, tick it by hand`);
@@ -251,7 +258,7 @@ export async function publishClip(db: Db, { clipId, accountId }: { clipId: numbe
   let r: { externalId: string; url: string | null };
   try {
     r = pp ? await postpeerPublish({ platform: account.platform as 'tiktok' | 'instagram', accountName: account.name, file: clip.filePath, content: text.title, paid, key: `clip-${clipId}-account-${accountId}` })
-      : studio ? await youtubeStudio(studio, clip.filePath, text, paid, `${clipId}-${accountId}`)
+      : studio ? await youtubeStudio(studio, clip.filePath, text, paid, `${clipId}-${accountId}`, studioDetails(cfg))
       : account.platform === 'youtube' ? await youtube(token, clip.filePath, text, paid) : await tiktok(token, clip.filePath, text, paid);
   } catch (e) {
     db.delete(posts).where(eq(posts.id, postId)).run(); // clean failure: nothing went up, so the retry may post again

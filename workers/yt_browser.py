@@ -4,11 +4,13 @@ No Google Cloud app needed. The owner logs in to YouTube once in that Chrome and
 types passwords or 2FA codes. Selectors are ids and names, not text, so they work in any Studio language.
 Usage: yt_browser.py open                         start Chrome on YouTube Studio, e.g. to log in once (stays open)
        yt_browser.py channel                      JSON: {"channelId"} of the channel Studio shows now
-       yt_browser.py upload <channelId> <job.json>  job: {"file", "title", "description", "paid", "visibility"}
+       yt_browser.py upload <channelId> <job.json>  job: {"file", "title", "description", "paid", "visibility",
+                                                       "category", "language", "playlist"} (last three optional)
                                                   JSON: {"externalId", "url", "paidFlag"}
 Output is one JSON object on stdout.
 """
 import json
+import random
 import re
 import sys
 import time
@@ -36,24 +38,83 @@ def current_channel(page) -> str:
     return re.search(r"/channel/(UC[\w-]{22})", page.url).group(1)
 
 
+def type_human(page, text: str) -> None:
+    """Types key by key at a person's uneven pace, with a short think now and then. Emoji go in as one insert, like a picker."""
+    for ch in text:
+        if ch == "\n":
+            page.keyboard.press("Shift+Enter")
+        elif ord(ch) > 0xFFFF or not ch.isprintable():
+            page.keyboard.insert_text(ch)
+        else:
+            page.keyboard.type(ch)
+        time.sleep(random.uniform(0.04, 0.16) + (random.uniform(0.2, 0.7) if ch in " .,!?" and random.random() < 0.15 else 0))
+
+
 def set_text(page, sel: str, text: str) -> None:
     box = page.locator(sel).first
     human_click(page, box)
     page.keyboard.press("Control+A")
+    pause(0.2, 0.5)
     page.keyboard.press("Delete")
-    page.keyboard.insert_text(text)  # one paste-like insert: emoji and #tags stay intact
-    pause()
+    pause(0.3, 0.8)
+    type_human(page, text)
+    pause(0.6, 1.5)
 
 
 def radio(page, name: str) -> None:
     human_click(page, page.locator(f'tp-yt-paper-radio-button[name="{name}"]').first)
 
 
+def show_more(page) -> None:
+    """Opens "Show more" once; a second click would fold it again."""
+    if not page.locator("ytcp-form-select#category").first.is_visible():
+        human_click(page, page.locator("#toggle-button").first)
+        pause(1, 2)
+
+
+def pick(page, trigger_sel: str, test_id: str) -> bool:
+    """Opens a Studio dropdown and clicks the item with that test-id (same in every Studio language)."""
+    trig = page.locator(trigger_sel).first
+    if not trig.count():
+        return False
+    human_click(page, trig)
+    item = page.locator(f'tp-yt-paper-item[test-id="{test_id}"]:visible').first
+    try:
+        item.wait_for(timeout=8_000)
+    except Exception:
+        page.keyboard.press("Escape")
+        return False
+    human_click(page, item)
+    return True
+
+
+def add_playlist(page, name: str) -> bool:
+    """Ticks the streamer's playlist, creating it (public) the first time."""
+    human_click(page, page.locator("ytcp-video-metadata-playlists ytcp-dropdown-trigger").first)
+    dlg = page.locator("ytcp-playlist-dialog").first
+    dlg.locator("ytcp-button.done-button").first.wait_for(timeout=10_000)
+    pause(0.8, 1.6)
+    box = dlg.locator("ytcp-checkbox-lit", has_text=name).first  # our own playlist name, not Studio text
+    if not box.count():
+        human_click(page, dlg.locator(".new-playlist-button").first)
+        human_click(page, page.locator('tp-yt-paper-item[test-id="new_playlist"]:visible').first)
+        make = page.locator("ytcp-playlist-creation-dialog").first
+        make.locator("#title-textarea #textbox").first.wait_for(timeout=10_000)
+        human_click(page, make.locator("#title-textarea #textbox").first)
+        type_human(page, name)
+        pause(0.6, 1.4)
+        human_click(page, make.locator("#create-button").first)
+        box.wait_for(timeout=15_000)
+        pause(1, 2)
+    if box.get_attribute("aria-checked") != "true" and box.locator('[aria-checked="true"]').count() == 0:
+        human_click(page, box)
+    human_click(page, dlg.locator("ytcp-button.done-button").first)
+    return True
+
+
 def paid_flag(page) -> bool:
     """Picks "yes, my video contains paid promotion" (under Show more). False when Studio did not show it."""
-    more = page.locator("#toggle-button").first
-    if more.count():
-        human_click(page, more)
+    show_more(page)
     yes = page.locator('tp-yt-paper-radio-button[name="VIDEO_PAID_PRODUCT_PLACEMENT_NOTIFY"]').first
     try:
         yes.wait_for(timeout=10_000)
@@ -93,8 +154,19 @@ def upload(channel: str, job_file: str) -> dict:
         pause(1.5, 3)
         set_text(page, "#title-textarea #textbox", job["title"][:100])
         set_text(page, "#description-textarea #textbox", job["description"][:5000])
+        if job.get("playlist"):
+            add_playlist(page, job["playlist"])
+            pause(0.8, 1.8)
         radio(page, "VIDEO_MADE_FOR_KIDS_NOT_MFK")
+        pause(0.8, 1.8)
         flagged = paid_flag(page) if job.get("paid") else None
+        show_more(page)
+        if job.get("language"):
+            pick(page, "ytcp-form-language-input#language-input ytcp-dropdown-trigger", job["language"])
+            pause(0.8, 1.8)
+        if job.get("category"):
+            pick(page, "ytcp-form-select#category ytcp-dropdown-trigger", f'CREATOR_VIDEO_CATEGORY_{job["category"]}')
+            pause(0.8, 1.8)
         link = page.locator('ytcp-video-info a[href*="youtu"]').first
         link.wait_for(timeout=120_000)
         url = link.get_attribute("href") or ""
