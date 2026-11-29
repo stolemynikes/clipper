@@ -18,7 +18,7 @@ import { existsSync } from 'node:fs';
 import { desc, eq, gte, inArray, and } from 'drizzle-orm';
 import { accounts as accountRows, clips, moments, posts as postRows } from '../db/schema.ts';
 import { sourceContext } from '../modules/vod-clipper/analyze.ts';
-import { campaignAllows, canUpload, clipText } from '../modules/publisher/publish.ts';
+import { campaignAllows, canUpload, clipText, studioChannel } from '../modules/publisher/publish.ts';
 import type { AccountPlatform } from './setup.ts';
 import { cachedDiscover, cachedKinds, crState, twitchOf, whyNot } from '../modules/scout/scout.ts';
 
@@ -179,7 +179,7 @@ async function accounts(db: Db) {
   for (const p of posts) if (p.postedAt && p.postedAt >= Date.now() - 30 * DAY) { const d = new Date(p.postedAt), h = hours[(d.getDay() + 6) % 7][d.getHours()]; h.views += p.views ?? 0; h.posts++; }
   return {
     limit: loadSettings().limits.maxPostsPerAccountPerDay, hours: hours.map((d) => d.map((h) => (h.posts ? Math.round(h.views / h.posts) : null))),
-    accounts: await Promise.all(accountStats(db).map(async (a) => ({ ...a, channel: a.platform === 'youtube' ? await channelInfo(process.env[`YOUTUBE_CHANNEL_${a.id}`]) : null, label: LABEL[a.platform], connected: canUpload(a), today: today(a.id), via: accountVia(a.platform), connectUrl: connectUrl(a) }))),
+    accounts: await Promise.all(accountStats(db).map(async (a) => ({ ...a, channel: a.platform === 'youtube' ? await channelInfo(process.env[`YOUTUBE_CHANNEL_${a.id}`]) : null, label: LABEL[a.platform], connected: canUpload(a), studio: Boolean(studioChannel(a)), today: today(a.id), via: accountVia(a.platform), connectUrl: connectUrl(a) }))),
     ...setupInfo(db),
   };
 }

@@ -59,7 +59,7 @@ export function campaignAllows(rules: Record<string, unknown> | undefined, platf
 const viaPostpeer = (platform: string) => platform !== 'youtube' && hasPostpeer();
 /** True when Snip can upload to this account itself (PostPeer or a saved token). */
 /** Channel id (UC...) for uploads through YouTube Studio in Snip's own Chrome, when the account has no API token. Not secret. */
-const studioChannel = (a: { id: number; platform: string }) => a.platform === 'youtube' && !hasToken(a.id) ? process.env[`YOUTUBE_CHANNEL_${a.id}`] : undefined;
+export const studioChannel = (a: { id: number; platform: string }) => a.platform === 'youtube' && !hasToken(a.id) ? process.env[`YOUTUBE_CHANNEL_${a.id}`] : undefined;
 /** True when Snip can upload to this account itself (PostPeer, a saved token, or YouTube Studio in its own Chrome). */
 export const canUpload = (a: { id: number; platform: string }) => viaPostpeer(a.platform) || hasToken(a.id) || Boolean(studioChannel(a));
 

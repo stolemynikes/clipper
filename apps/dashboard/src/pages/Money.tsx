@@ -190,7 +190,7 @@ function AccountCard({ a, data }: { a: Account; data: AccountsData }) {
   return (
     <motion.section layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.2 }} className="card flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">{a.channel?.avatar && <img src={a.channel.avatar} alt="" width={40} height={40} referrerPolicy="no-referrer" className="rounded-full shrink-0" />}<div className="flex flex-col min-w-0"><span className="font-semibold truncate">{a.channel?.title ?? a.name}</span><span className="text-sm text-m">{a.channel?.handle && <>{a.channel.handle} · </>}{a.label} · {a.streamer ?? kindName(a.kind)} · {a.today} of {data.limit} today</span></div></div>
+        <div className="flex items-center gap-3 min-w-0">{a.channel?.avatar && <img src={a.channel.avatar} alt="" width={40} height={40} referrerPolicy="no-referrer" className="rounded-full shrink-0" />}<div className="flex flex-col min-w-0"><span className="font-semibold truncate">{a.channel?.title ?? a.name}</span>{a.channel?.handle && <span className="text-sm truncate">{a.channel.handle}</span>}<span className="text-sm text-m">{a.label} · {a.streamer ?? kindName(a.kind)} · {a.today} of {data.limit} today</span></div></div>
         <span className="pill shrink-0"><span className="dot" style={{ background: tone }} />{label}</span>
       </div>
       <div className="grid grid-cols-3 gap-3 text-sm">
@@ -200,10 +200,10 @@ function AccountCard({ a, data }: { a: Account; data: AccountsData }) {
       </div>
       {a.via === 'postpeer' ? <p className="text-[13px] text-m m-0">Connect or change it on <a href="https://postpeer.dev" target="_blank" rel="noopener">postpeer.dev</a>.</p>
         : a.via === 'needs_postpeer' ? <p className="text-[13px] text-warn m-0">{a.label} posts go through PostPeer. Add its key to .env first.</p>
-        : !app?.ready ? <p className="text-[13px] text-warn m-0">Set up the {app?.label ?? a.label} app below first.</p>
+        : !app?.ready && !a.studio ? <p className="text-[13px] text-warn m-0">Set up the {app?.label ?? a.label} app below first.</p>
         : a.platform === 'youtube' && !a.connected && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? <PasteBack /> : null}
       <div className="flex flex-wrap gap-2 mt-auto">
-        {a.via === 'oauth' ? (app?.ready
+        {a.studio ? <span className="flex-1 self-center text-[13px] text-m">Uploads through YouTube Studio in Snip's Chrome</span> : a.via === 'oauth' ? (app?.ready
           ? <a href={a.connectUrl} className={`btn flex-1 no-underline ${a.connected ? '' : 'btn-1'}`}><Icon name="link" size={16} />{a.connected ? 'Connect again' : 'Connect account'}</a>
           : <button className="btn flex-1" disabled><Icon name="link" size={16} />Connect account</button>) : <span className="flex-1" />}
         {a.platform !== 'youtube' ? <button className="btn" onClick={openLogin} disabled={opening} aria-busy={opening} title="Opens this account's own Chrome window on the PC">
