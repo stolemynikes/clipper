@@ -94,7 +94,7 @@ def join_words(raw):
 def handle(args: dict) -> dict:
     audio = load_audio(args["input"])
     name, lang = args.get("model", "large-v3"), args.get("language")
-    if not audio.size:  # no decoded samples: VAD crashes on empty input; peakDb -120 makes the editor skip it as silent
+    if audio.size < 1600:  # under 0.1 s decoded: VAD crashes on (near-)empty input; peakDb -120 makes the editor skip it as silent
         return {"language": lang, "words": [], "peakDb": -120.0}
     try:
         result = transcribe(audio, name, lang, "cuda", "float16")

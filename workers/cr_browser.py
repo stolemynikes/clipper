@@ -87,7 +87,10 @@ def with_page(fn, host: str = "contentrewards.com", home: str = HOME):
                 return fn(page)
             finally:
                 if sys.argv[1:2] != ["open"]:  # owner's wish: the CR Chrome closes when a run is done; "open" (to log in) keeps it
-                    browser.new_browser_cdp_session().send("Browser.close")
+                    try:
+                        browser.new_browser_cdp_session().send("Browser.close")
+                    except Exception:  # the owner (or Chrome) closed it already
+                        pass
 
 
 def pause(lo: float = 0.4, hi: float = 1.2) -> None:
@@ -178,6 +181,19 @@ def search(page, cid: str, name: str) -> bool:
 
 
 def go(page, target: str, name: str = "") -> None:
+    """Gets to target, then opens the campaign itself when CR shows its group page (?group=1 lists the brand's sub-campaigns)."""
+    find(page, target, name)
+    if "group=" not in page.url:
+        return
+    rows = page.get_by_role("button").filter(has_text=name).filter(visible=True) if name else None
+    if not rows or not rows.count():
+        raise SystemExit(json.dumps({"error": f"campaign group page has no row named {name!r}"}))
+    human_click(page, rows.first)
+    page.wait_for_url(lambda u: "group=" not in u, timeout=30_000)
+    settle(page)
+
+
+def find(page, target: str, name: str = "") -> None:
     """Gets to target by clicking: a sidebar label, or a campaign via Discover search, or its card on Campaigns (joined) or Discover."""
     cid = campaign_id(target)
     if not cid:
@@ -262,7 +278,10 @@ def page_rows(page, found=None) -> bool:
         btn = next((arrow.nth(i) for i in range(arrow.count()) if (b := arrow.nth(i).bounding_box()) and 0 < b["y"] < h - 40), None)
         if btn is None:
             return bool(found and found())
-        human_click(page, btn)
+        try:
+            human_click(page, btn)
+        except Exception:  # arrow greyed out or got covered while we moved to it: this round is done
+            return bool(found and found())
         page.wait_for_timeout(random.randint(500, 1100))
 
 

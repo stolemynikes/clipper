@@ -111,8 +111,8 @@ export async function rulesDocs(c: CrCampaign): Promise<string> {
   for (const u of links) {
     // A Google Doc's html export keeps hyperlinks ("the footage is HERE") that its text view drops.
     const doc = /^https:\/\/docs\.google\.com\/document\/d\/([\w-]+)/.exec(u)?.[1];
-    const r = await fetch(doc ? `https://docs.google.com/document/d/${doc}/export?format=html` : u, { signal: AbortSignal.timeout(30_000) }).catch(() => null);
-    const html = r?.ok ? await r.text() : '';
+    const html = await fetch(doc ? `https://docs.google.com/document/d/${doc}/export?format=html` : u, { signal: AbortSignal.timeout(30_000) })
+      .then((r) => (r.ok ? r.text() : '')).catch(() => ''); // the timeout can also hit while the body streams
     if (html) out.push(hrefsOf(html).join(' ') + ' ' + html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').slice(0, 8000));
   }
   return out.join('\n');
