@@ -74,7 +74,8 @@ def with_page(fn, host: str = "contentrewards.com", home: str = HOME):
             page = next((p for p in ctx.pages if host in p.url), None)
             if not page:
                 page = ctx.new_page()
-                page.goto(home, wait_until="networkidle", timeout=60_000)
+                # Studio keeps polling and never goes network-idle
+                page.goto(home, wait_until="networkidle" if host == "contentrewards.com" else "domcontentloaded", timeout=60_000)
             page.bring_to_front()
             try:  # full screen, also when the owner left the window small
                 cdp = ctx.new_cdp_session(page)
