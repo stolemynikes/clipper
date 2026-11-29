@@ -12,7 +12,7 @@ import { accountWarnings, allStreamers, campaignStatus, expectedPerClip } from '
 import { bestScores, isOff, pendingClips, rating, status } from './review.ts';
 import { reasons } from './server.ts';
 import { isPractice } from '../modules/practice/practice.ts';
-import { accountStats, accountVia, connectUrl, earn, LABEL, setupInfo, tokenKey } from './setup.ts';
+import { accountStats, accountVia, connectUrl, earn, LABEL, setupInfo } from './setup.ts';
 import { getSettings } from './settings.ts';
 import { existsSync } from 'node:fs';
 import { desc, eq, gte, inArray, and } from 'drizzle-orm';
@@ -179,7 +179,7 @@ function accounts(db: Db) {
   for (const p of posts) if (p.postedAt && p.postedAt >= Date.now() - 30 * DAY) { const d = new Date(p.postedAt), h = hours[(d.getDay() + 6) % 7][d.getHours()]; h.views += p.views ?? 0; h.posts++; }
   return {
     limit: loadSettings().limits.maxPostsPerAccountPerDay, hours: hours.map((d) => d.map((h) => (h.posts ? Math.round(h.views / h.posts) : null))),
-    accounts: accountStats(db).map((a) => ({ ...a, label: LABEL[a.platform], connected: Boolean(process.env[tokenKey(a.id)]), today: today(a.id), via: accountVia(a.platform), connectUrl: connectUrl(a) })),
+    accounts: accountStats(db).map((a) => ({ ...a, label: LABEL[a.platform], connected: canUpload(a), today: today(a.id), via: accountVia(a.platform), connectUrl: connectUrl(a) })),
     ...setupInfo(db),
   };
 }
