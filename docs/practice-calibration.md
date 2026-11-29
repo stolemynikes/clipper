@@ -100,6 +100,24 @@ Audio could still help as a content signal (laughter, shouting) later, not as an
 
   - Clips 912 and 936 are drawn-out speech ("tsunami goiiing", a high yell), 0.2–0.37 s per held note. Under speech the songs fall inside the range of our own clips, so no threshold separates them.
   - Conclusion: no tested detector tells a sung song from speech once the streamer talks over it. What does work: the music stem catches the song itself (0.85 at -11 dB, 0.45 at -20 dB). Proposal: let the music stem drive the music rule, with every music hit treated as a possible song (duck or block). Awaits owner go.
+- Genre test (Nov 29): 8 ccMixter CC songs (2 rap, 2 rock, 2 pop, 2 EDM), 30 s from 40% into each song, mixed under clip 913. Cells are YAMNet musicRatio on the full mix / on the spleeter music stem:
+
+  | Song | alone | -3 dB | -11 dB | -20 dB |
+  |---|---|---|---|---|
+  | EDM 1 | 1.0 / 1.0 | 1.0 / 1.0 | 0.85 / 1.0 | 0.15 / 0.5 |
+  | EDM 2 | 1.0 / 1.0 | 1.0 / 1.0 | 0.65 / 0.9 | 0.15 / 0.2 |
+  | rock 1 | 1.0 / 1.0 | 0.95 / 1.0 | 0.85 / 0.9 | 0.4 / 0.6 |
+  | rock 2 | 0 / 0.05 | 0.2 / 0.45 | 0.35 / 0.65 | 0.55 / 0.65 |
+  | pop 1 | 0.2 / 0.4 | 0.15 / 0.55 | 0.1 / 0.35 | 0 / 0.15 |
+  | pop 2 | 1.0 / 1.0 | 0.9 / 1.0 | 0.65 / 0.85 | 0.25 / 0.4 |
+  | rap 1 | 0 / 0 | 0.05 / 0.15 | 0.1 / 0.3 | 0.05 / 0.1 |
+  | rap 2 | 0 / 0.15 | 0.2 / 0.5 | 0.1 / 0.25 | 0.05 / 0.1 |
+
+  - Own clips (913, 147, 934, 920, 914, 927, 936, 912, 488): music stem 0–0.095, full mix 0–0.067.
+  - The music stem beats the full mix for every genre. At a 0.15 stem threshold it catches EDM, rock and pop at every level, except pop 1 at -20 dB (on the line). Our own clips stay below 0.1.
+  - Rap is the hole: YAMNet reads rap and its sparse beat as speech, so rap stays at 0.1–0.5 on the stem and is missed at -20 dB.
+  - Rejected as song signals: speaker count from diarize on the voice stem (own clips 927 and 936 show 3 speakers, songs 1–4); YAMNet genre classes on the stem (all under 0.13, often "Animal" or "Roar"); music-stem level vs voice level (game sound lands in the music stem: clips 912 and 913 score as high as songs).
+  - Songs and stems deleted after the test.
 - gemma4 is no referee for music: on the 6 highest-musicRatio study clips it said "no music" 5 times.
 
 ## Sound and crop measurements (Nov 27)
