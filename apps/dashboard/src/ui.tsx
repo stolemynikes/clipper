@@ -30,6 +30,11 @@ const P: Record<string, string> = {
   trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6',
   key: 'M15 7a4 4 0 1 1-3.9 5H9v2H7v2H4v-3l6.1-6.1A4 4 0 0 1 15 7z',
   download: 'M12 3v12m0 0-4-4m4 4 4-4M4 19h16',
+  // platform marks, simplified line versions
+  tiktok: 'M9 12a4 4 0 1 0 4 4V2c.5 2.8 2.7 5 5.5 5',
+  youtube: 'M2.5 7.5a3 3 0 0 1 2.6-2.6c4.6-.5 9.2-.5 13.8 0a3 3 0 0 1 2.6 2.6c.4 3 .4 6 0 9a3 3 0 0 1-2.6 2.6c-4.6.5-9.2.5-13.8 0a3 3 0 0 1-2.6-2.6c-.4-3-.4-6 0-9zM10 9l5 3-5 3z',
+  instagram: 'M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zM16 11.4A4 4 0 1 1 12.6 8 4 4 0 0 1 16 11.4zM17.5 6.5h.01',
+  xlogo: 'M4 4h4.5L20 20h-4.5zM20 4l-6.6 7M4 20l6.6-7',
 };
 export const Icon = ({ name, size = 18, label, className = '' }: { name: keyof typeof P | string; size?: number; label?: string; className?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"

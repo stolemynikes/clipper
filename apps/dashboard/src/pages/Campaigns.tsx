@@ -43,7 +43,7 @@ export function Campaigns() {
               <tbody>{more.shown.map((c) => (
                 <tr key={c.name} className="cursor-pointer" onClick={() => { location.hash = `#/campaigns/${c.name}`; }}>
                   <td><a href={`#/campaigns/${c.name}`} className="no-underline font-medium flex items-center gap-3"><span className="av" aria-hidden>{c.name[0].toUpperCase()}</span>{c.name}{c.genre ? <span className="pill capitalize">{c.genre}</span> : null}</a></td>
-                  <td className="hidden lg:table-cell text-m">{c.platforms.length ? c.platforms.map((k) => (PLATFORM[k] ?? k).split(' ')[0]).join(' · ') : <span className="capitalize">{c.site.replace(/_/g, ' ')}</span>}</td>
+                  <td className="hidden lg:table-cell text-m">{c.platforms.length ? <span className="flex gap-2.5">{c.platforms.map((k) => <span key={k} title={PLATFORM[k] ?? k}><Icon name={k === 'x' ? 'xlogo' : k} size={18} label={PLATFORM[k] ?? k} /></span>)}</span> : <span className="capitalize">{c.site.replace(/_/g, ' ')}</span>}</td>
                   <td className="hidden md:table-cell text-m num"><div className="flex flex-col gap-1.5 w-[150px]">{pay(c)}<BudgetBar c={c} /></div></td>
                   <td className="r hidden md:table-cell num">{count(c.views)}</td>
                   <td className={`r hidden sm:table-cell num font-semibold ${c.earned > 0 ? 'text-up' : 'text-m'}`}>{money(c.earned)}</td>
