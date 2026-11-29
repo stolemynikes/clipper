@@ -29,6 +29,7 @@ const fwd = (p: string) => p.replaceAll('\\', '/');
 const WEBSITE_PENALTY = 0.5;
 const CHAT_HOLD = 10; // s the Twitch chat box stays at least
 const SILENT_DB = -50; // peak below this = mic off / muted stream start: nothing worth clipping
+const MUSIC_DUCK = 0.25; // -12 dB on the music stem: -6 dB on the full mix left songs at ~60% loudness after loudnorm
 
 /** Cam box + content crop per clip (cams differ per streamer and per scene), measured on the kept part [start, end]. */
 async function detectLayout(src: string, hint: StreamerConfig["facecam"], start: number, end: number): Promise<Layout> {
@@ -241,10 +242,12 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const musicRel = (isFootage(cfg) ? [] : music?.musicSec ?? []).map(([a, b]) => [Math.max(0, a - lead), b - lead] as [number, number]).filter(([, b]) => b > 0);
   // The music detector only hears music in the gaps (speech masks it), so any music span counts for the whole clip.
   const quiet = quietMusic(musicRel, words), talk = musicRel.length ? speechInMusic([[0, durationSec]], words) : [];
+  // Default for third-party music: music stem -12 dB under speech and in the music-only gaps; game sound elsewhere untouched.
+  const stemDuck = [...talk, ...quiet].sort((x, y) => x[0] - y[0]);
   // Sidechain duck (duck proposal): split the rendered sound into voice + music stems, music down only under speech.
-  const duckTalk = async (out: string, vol: number) => {
+  const duckTalk = async (out: string, spans: [number, number][], vol: number) => {
     await runCmd(paths.pythonBin, [join(paths.rootDir, 'workers', 'separate.py'), JSON.stringify({ input: out, vocals: 'voc.wav', music: 'mus.wav' })], { cwd: dir });
-    await runCmd('ffmpeg', duckMixArgs(out, 'voc.wav', 'mus.wav', 'duck.mp4', duckFilter(talk, vol)!), { cwd: dir });
+    await runCmd('ffmpeg', duckMixArgs(out, 'voc.wav', 'mus.wav', 'duck.mp4', duckFilter(spans, vol)!), { cwd: dir });
     renameSync(join(dir, 'duck.mp4'), join(dir, out)); rmSync(join(dir, 'voc.wav')); rmSync(join(dir, 'mus.wav'));
   };
   // nocam content sits at y~555-1365 on the blurred bg: captions just below it. fullcam: off the face. Shift capped above the app buttons.
@@ -296,11 +299,12 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
     // cwd = clip dir + relative forward-slash paths: avoids escaping "E:" inside the ffmpeg filter string.
     const graph = filterGraph(lay, subs, fwd(relative(dir, join(paths.rootDir, 'assets', 'fonts'))),
       twitchChat && burstOn(ch) && (layout.cam || spot != null) ? { at: twitchChat.at, dur: twitchChat.dur, x: 16, y: layout.cam ? (dy ? chatTop : 1564) : spot! } : undefined);
-    const sidechain = ch.duckVol !== undefined && !!duckFilter(talk);
-    const duck = sidechain ? null : duckFilter(quiet, ch.duckVol);
-    await runCmd('ffmpeg', ffmpegArgs('src.mp4', out, graph, hw?.encoder ?? 'libx264', lead, duck, durationSec,
+    // A duck proposal tests its own level under speech only; otherwise music clips get the -12 dB stem duck.
+    const [spans, vol] = ch.duckVol !== undefined ? [talk, ch.duckVol] : [stemDuck, MUSIC_DUCK];
+    const sidechain = !!duckFilter(spans);
+    await runCmd('ffmpeg', ffmpegArgs('src.mp4', out, graph, hw?.encoder ?? 'libx264', lead, null, durationSec,
       burstOn(ch) && (layout.cam || spot != null) ? twitchChat?.file ?? null : null, ch.lufs), { cwd: dir });
-    if (sidechain) await duckTalk(out, ch.duckVol!);
+    if (sidechain) await duckTalk(out, spans, vol);
   };
   const pre = proof ? 'proof-' : 'clip-'; // proof never overwrites a real clip.mp4
   // Would be a byte copy of live: no plain cam scene for a crop, no music-only part to duck.
