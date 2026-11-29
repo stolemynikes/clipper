@@ -20,7 +20,7 @@ import { accounts as accountRows, clips, moments, posts as postRows } from '../d
 import { sourceContext } from '../modules/vod-clipper/analyze.ts';
 import { campaignAllows, canUpload, clipText, studioChannel } from '../modules/publisher/publish.ts';
 import type { AccountPlatform } from './setup.ts';
-import { cachedDiscover, cachedKinds, crState, twitchOf, whyNot } from '../modules/scout/scout.ts';
+import { blurb, cachedDiscover, cachedKinds, crState, budgetDaysLeft, twitchOf, whyNot } from '../modules/scout/scout.ts';
 
 const DAY = 86_400_000;
 type Post = { id: number; clip: number; account: number; title: string | null; platform: string; url: string | null; postedAt: number | null; submitted: number; streamer: string; views: number | null };
@@ -229,7 +229,7 @@ function discover(db: Db) {
     campaigns: campaigns.map((c) => {
       const j = joinOf(c.id);
       return {
-        id: c.id, name: c.name, org: c.organizationName ?? '', streamer: twitchOf(c), pool: c.payoutType === 'pool',
+        id: c.id, name: c.name, org: c.organizationName ?? '', about: blurb(c), daysLeft: budgetDaysLeft(c), streamer: twitchOf(c), pool: c.payoutType === 'pool',
         budget: c.budgetCents / 100, left: Math.max(0, c.budgetCents - (c.metrics?.budgetSpentCents ?? 0)) / 100,
         pays: c.payouts.filter((p) => p.payoutType === 'pool' || (p.rateCents ?? 0) > 0).map((p) => ({ platform: p.platform, ratePer1k: (p.rateCents ?? 0) / 100, maxPerClip: (p.maxPayoutCents ?? 0) / 100 })),
         why: whyNot(c, saved, kinds), joining: Boolean(j && live(j)), joinError: j?.status === 'failed' ? j.error : null,

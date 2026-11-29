@@ -22,8 +22,19 @@ export type CrCampaign = {
   id: string; name: string; description?: string; status: string; private: boolean; requiresApplication: boolean;
   organizationName?: string; budgetCents: number; payoutType: string; platforms: string[];
   payouts: { platform: string; payoutType: string; rateCents?: number; maxPayoutCents?: number }[];
-  referenceMaterials?: { url: string }[]; metrics?: { budgetSpentCents?: number };
+  referenceMaterials?: { url: string }[]; metrics?: { budgetSpentCents?: number }; launchDate?: string;
 };
+
+/** Days until the budget runs out at the spending pace since launch; null when too new (under 3 days) or nothing spent. */
+export function budgetDaysLeft(c: CrCampaign, now = Date.now()): number | null {
+  const spent = c.metrics?.budgetSpentCents ?? 0, ageDays = (now - Date.parse(c.launchDate ?? '')) / 86_400_000;
+  if (!(ageDays >= 3) || spent <= 0) return null;
+  return Math.max(0, Math.round((c.budgetCents - spent) / (spent / ageDays)));
+}
+
+/** First words of the brief as plain text for a card (links and markdown removed). */
+export const blurb = (c: CrCampaign) =>
+  (c.description ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '').replace(/[#*_>`\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 240);
 
 export const twitchOf = (c: CrCampaign) =>
   /twitch\.tv\/(\w{2,25})/i.exec([...(c.referenceMaterials ?? []).map((r) => r.url), c.description ?? ''].join(' '))?.[1]?.toLowerCase() ?? null;

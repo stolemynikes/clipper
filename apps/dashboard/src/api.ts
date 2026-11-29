@@ -97,7 +97,7 @@ export interface Accounts { limit: number; hours: (number | null)[][]; accounts:
   hasPostpeer: boolean; canCheckNames: boolean; titleTest: string }
 export const useEarnings = () => useQuery({ queryKey: ['earnings'], queryFn: () => get<Earnings>('/api/earnings'), ...live });
 export const useHistory = () => useQuery({ queryKey: ['history'], queryFn: () => get<History>('/api/history'), ...live });
-export type DiscoverCampaign = { id: string; name: string; org: string; streamer: string | null; pool: boolean; budget: number; left: number;
+export type DiscoverCampaign = { id: string; name: string; org: string; about: string; daysLeft: number | null; streamer: string | null; pool: boolean; budget: number; left: number;
   pays: { platform: string; ratePer1k: number; maxPerClip: number }[]; why: string | null; joining: boolean; joinError: string | null };
 export type Discover = { at: string | null; scanning: boolean; scanError: string | null; campaigns: DiscoverCampaign[] };
 /** Polls every 3s while a scan or join runs, else the normal 15s. */

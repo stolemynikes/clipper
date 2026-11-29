@@ -70,12 +70,13 @@ function Card({ c, onJoin }: { c: DiscoverCampaign; onJoin: () => void }) {
         <div className="flex flex-col min-w-0 flex-1"><span className="font-semibold leading-snug line-clamp-2">{c.name}</span>
           <span className="text-sm text-m truncate">{c.streamer ? `twitch.tv/${c.streamer}` : !c.why || c.why === JOINED ? 'Their own videos' : 'No Twitch channel'}{c.org ? ` · ${c.org}` : ''}</span></div>
       </div>
+      {c.about ? <p className="text-sm text-m m-0 line-clamp-2" title={c.about}>{c.about}</p> : null}
       <ul className="flex flex-col gap-1.5 m-0 p-0 list-none text-sm">
         {c.pays.length ? c.pays.map((p) => <li key={p.platform} className="flex justify-between gap-3"><span className="text-m">{PLATFORM[p.platform] ?? p.platform}</span><span className="num">{rate(p, c.pool)}</span></li>)
           : <li className="text-m">No paying platform listed</li>}
       </ul>
       <div className="flex flex-col gap-1.5 mt-auto">
-        <div className="flex justify-between text-[13px]"><span className="text-m">{c.pool ? 'Pool' : 'Budget'} left</span><span className="num">{money(c.left)} of {money(c.budget)}</span></div>
+        <div className="flex justify-between text-[13px]"><span className="text-m">{c.pool ? 'Pool' : 'Budget'} left{c.daysLeft != null ? <span title="Guess from how fast it was spent since launch"> · {c.daysLeft > 90 ? '90+ days' : `~${c.daysLeft} ${c.daysLeft === 1 ? 'day' : 'days'}`}</span> : null}</span><span className="num">{money(c.left)} of {money(c.budget)}</span></div>
         <div className="bar" role="progressbar" aria-valuenow={Math.round(leftPct)} aria-valuemin={0} aria-valuemax={100} aria-label="Budget left"><i style={{ width: `${leftPct}%`, background: leftPct < 15 ? 'var(--color-warn)' : undefined }} /></div>
       </div>
       {c.joinError && !c.joining && c.why !== JOINED ? <p className="text-[13px] text-warn m-0 break-words">Last try failed: {joinFail(c.joinError)}</p> : null}

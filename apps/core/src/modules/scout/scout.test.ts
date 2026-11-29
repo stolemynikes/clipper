@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { StreamerConfig } from '../../config.ts';
 import { toEntry } from '../../review/campaigns.ts';
-import { type CrCampaign, crState, formOf, hrefsOf, slugOf, syncCrState, pickCampaigns, whyNot } from './scout.ts';
+import { blurb, type CrCampaign, crState, budgetDaysLeft, formOf, hrefsOf, slugOf, syncCrState, pickCampaigns, whyNot } from './scout.ts';
 import { campaignOpen } from '../../config.ts';
 
 const camp = (o: Partial<CrCampaign> = {}): CrCampaign => ({
@@ -94,4 +94,16 @@ test('footage campaigns: joinable with a Drive link, a plain reason without', ()
   assert.deepEqual(hrefsOf('<a href="https://www.google.com/url?q=https://www.dropbox.com/scl/fo/x/y?rlkey%3Dk%26dl%3D0&amp;sa=D">HERE</a> <a href="https://a.b/c?d=1&amp;e=2">x</a>'),
     ['https://www.dropbox.com/scl/fo/x/y?rlkey=k&dl=0', 'https://a.b/c?d=1&e=2']);
   assert.equal(whyNot(f, [entry], { ft: 'footage' }), 'Already joined');
+});
+
+test('budgetDaysLeft: pace since launch, null when too new or nothing spent', () => {
+  const c = { budgetCents: 10_000, metrics: { budgetSpentCents: 2_000 }, launchDate: '2026-11-01T00:00:00Z' } as CrCampaign;
+  assert.equal(budgetDaysLeft(c, Date.parse('2026-11-11T00:00:00Z')), 40); // 200/day, 8000 left
+  assert.equal(budgetDaysLeft(c, Date.parse('2026-11-02T00:00:00Z')), null);
+  assert.equal(budgetDaysLeft({ ...c, metrics: {} }, Date.parse('2026-11-11T00:00:00Z')), null);
+  assert.equal(budgetDaysLeft({ ...c, launchDate: undefined }), null);
+});
+
+test('blurb drops links and markdown', () => {
+  assert.equal(blurb({ description: '**Clip** [here](https://x.y/z)\n# now, see https://a.b' } as CrCampaign), 'Clip here now, see');
 });
