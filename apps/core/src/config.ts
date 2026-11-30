@@ -25,7 +25,7 @@ export interface Settings {
 export interface AutoKeep { enabled: boolean; minViewerClips: number; minChatRate: number }
 
 /** exact: the measured webcam border, used as is (edge snap is skipped; it found door frames inside the room). */
-export interface FacecamBox { x: number; y: number; w: number; h: number; exact?: boolean }
+export interface FacecamBox { x: number; y: number; w: number; h: number; exact?: boolean; whole?: boolean } // whole: show all of the webcam (two people), not a face zoom
 
 export type Genre = 'podcast' | 'music' | 'show' | 'product';
 /** Brand footage, or a YouTube channel with a genre (podcast, show): no chat, own audio, face-follow layout. */

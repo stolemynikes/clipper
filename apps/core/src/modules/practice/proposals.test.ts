@@ -27,6 +27,12 @@ test('tweaks uses only approved proposals, later approval wins', () => {
   assert.deepEqual(tweaks([prop('a', { wordsPerChunk: 4 }, 'approved', 2), prop('b', { wordsPerChunk: 2, captionShift: 150 }, 'approved', 1)]), { wordsPerChunk: 4, captionShift: 150 });
 });
 
+test('tweaks merges gameCrop per streamer', () => {
+  const c = (n: string, x: number) => ({ gameCrop: { [n]: { x, y: 0, w: 0.5, h: 1 } } });
+  assert.deepEqual(Object.keys(tweaks([prop('a', c('lacy', 0.1), 'approved', 1), prop('b', c('brett', 0.2), 'approved', 2)]).gameCrop!), ['lacy', 'brett']);
+  assert.equal(tweaks([prop('a', c('lacy', 0.1), 'approved', 1), prop('b', c('lacy', 0.3), 'approved', 2)]).gameCrop!.lacy.x, 0.3);
+});
+
 test('study titles become one untested proposal per study run, live only after approval', () => {
   const p = { ...prop('t', { titleExamples: ['A', 'B'] }, 'ready'), untested: true };
   assert.deepEqual(tweaks([p]), {});

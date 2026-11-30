@@ -59,7 +59,9 @@ export const activeProposals = (max = 6, kind?: Kind) => proposals().filter((p) 
 
 /** Approved changes in approval order; later ones win. The live render uses only these. */
 export const tweaks = (ps = proposals(), kind: Kind = 'gaming'): Change =>
-  Object.assign({}, ...ps.filter((p) => p.status === 'approved' && !p.off && kindOf(p) === kind).sort((a, b) => (a.decided ?? 0) - (b.decided ?? 0)).map((p) => p.change));
+  ps.filter((p) => p.status === 'approved' && !p.off && kindOf(p) === kind).sort((a, b) => (a.decided ?? 0) - (b.decided ?? 0))
+    // gameCrop is per streamer: merge it, else approving one streamer's crop drops another's
+    .reduce<Change>((t, p) => ({ ...t, ...p.change, ...(p.change.gameCrop && { gameCrop: { ...t.gameCrop, ...p.change.gameCrop } }) }), {});
 
 /** Wins of the proposal (a "same" counts half) with a 95% Wilson interval. null below MIN_PAIRS. */
 export function score(p: Pick<Proposal, 'pairs'>) {
@@ -129,6 +131,7 @@ export function seedProposals(cur: { per: number; style: CaptionStyle; weeklyPer
   add({ id: 'crop-jasontheween', title: 'Jasontheween: game part without his chat box', why: 'His stream chat sits top-left and a sub counter top-right inside the game part. This crop starts below both (zoom 1.2x).', change: { gameCrop: { jasontheween: { x: 0.284, y: 0.18, w: 0.432, h: 0.82 } } } });
   // silky: sub counter top-left, chat top-right (y < 0.12). Same 1080:1152 shape from y 0.13.
   add({ id: 'crop-silky', title: 'Silky: game part without his chat box', why: 'His stream chat sits top-right and a sub counter top-left inside the game part. This crop starts below both.', change: { gameCrop: { silky: { x: 0.271, y: 0.13, w: 0.458, h: 0.87 } } } });
+  add({ id: 'crop-brettliftsxp', title: 'Brett: zoomed game right of his cam', why: 'Owner 2026-11-30: the old zoomed game (no blur bands), starting right of and below his cam overlay so no piece of it shows.', change: { gameCrop: { brettliftsxp: { x: 0.285, y: 0.128, w: 0.46, h: 0.872 } } } });
   for (const s of (['pop', 'clean'] as CaptionStyle[]).filter((x) => x !== cur.style)) add({ id: `style-${s}`, title: `Caption style "${s}"`, why: `Test the ${s} caption look against the current "${cur.style}".`, change: { captionStyle: s } });
   // Nov 27 owner: speaker colours tested first, then switched on where they win.
   add({ id: 'hook-title', title: 'Title on screen, key word yellow', why: 'Most top clipper Shorts keep a title on screen with the payoff word coloured. Now the hook is only the cover.', change: { hookTitle: true } });

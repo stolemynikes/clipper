@@ -179,21 +179,24 @@ def motion_map(pairs) -> np.ndarray:
 
 CAM_ASPECT = 1080 / 768  # top panel of the cam layout
 STATIC_SHARE = 0.25  # measured: browser scene moves in ~3% of pixels, gameplay in ~100%
+TOP_SKIP = 0.128  # top HUD strip skipped when the cam sits in a top corner (Brett 2026-11-30)
 GAMEPLAY_SHARE = 0.6  # above this share of moving pixels the scene is gameplay
 FACE_ZOOM = 5.5  # face ~1/5 of the panel width: shows head, hands and room (4 cut foreheads, felt zoomed in)
 FACE_Y = 0.42  # face center at 42% of the window height: headroom above, no cut forehead
 CAM_INSET = 0.01  # stay 1% inside the detected border: a sliver of overlay/chat showed at the edge
 
 
-def center_on_face(cam: dict, face, aspect: float) -> dict:
+def center_on_face(cam: dict, face, aspect: float, whole: bool = False) -> dict:
     """Window of the panel aspect inside the cam box, around the face (clamped to the box), at most
     FACE_ZOOM face-widths wide. A hint box wider than the real webcam would otherwise show HUD and a tiny face."""
     fx, fy, fw, fh = face
     cx, cy = fx + fw / 2, fy + fh / 2
     i = CAM_INSET
     bx, by, bw, bh = cam["x"] + i, cam["y"] + i, cam["w"] - 2 * i, cam["h"] - 2 * i
-    w_px = min(bw * W, bh * H * aspect, fw * W * FACE_ZOOM)
+    w_px = min(bw * W, bh * H * aspect, 1e9 if whole else fw * W * FACE_ZOOM)
     w, h = w_px / W, w_px / aspect / H
+    if whole:  # hint says show the whole webcam (two people in it): center on the box, not the face
+        cx = bx + bw / 2
     x = min(max(cx - w / 2, bx), bx + bw - w)
     y = min(max(cy - h * FACE_Y, by), by + bh - h)
     return rect(x, y, w, h)
@@ -266,26 +269,23 @@ def analyze(path: str, model: str, hint: dict | list | None = None, start: float
         # Hint = the webcam border; the edge snap can tighten it (smaller cam in other scenes) but not widen it.
         both = intersect(hint, box)
         box = both if both and inside(face, both) else hint
-    cam = center_on_face(box, face, CAM_ASPECT)
+    cam = center_on_face(box, face, CAM_ASPECT, bool(hint and hint.get("whole")))
     x0, y0 = int(box["x"] * W), int(box["y"] * H)
     motion[y0:y0 + int(box["h"] * H) + 4, x0:x0 + int(box["w"] * W) + 4] = 0  # the cam is shown on top already
     share = (motion > motion.max() * 0.1).mean()
     if share > GAMEPLAY_SHARE:
-        # Wide side next to the webcam border: show all of it under the cam as one centered block (a 1152 crop felt zoomed in).
-        left, right = box["x"], 1 - box["x"] - box["w"]
+        # Zoomed 1080:1152 game crop beside the cam overlay, no piece of it showing (owner 2026-11-30: Brett's layout for everyone).
+        # A cam in a top corner sits over the HUD strip: skip that strip too (the crop gets a bit more zoom).
         m = 0.008  # skip the cam border: a thin strip of webcam showed at the game edge (clip 69)
-        side = rect(box["x"] + box["w"] + m, 0, right - m, 1) if right >= left else rect(0, 0, left - m, 1)
-        if side["w"] * W * 1152 >= H * 1080:  # scaled to 1080 wide it fits the 1152 panel
-            return {"scene": "cam", "cam": cam, "content": side, "fit": "stack"}
+        y = TOP_SKIP if box["y"] < 0.05 else 0
+        cw = H * (1 - y) * 1080 / 1152 / W
         # Gameplay moves everywhere, so the motion peak is noise; character and crosshair sit in the center.
-        cw = H * 1080 / 1152 / W
         x = 0.5 - cw / 2
-        # Slide off a cam overlay that pokes into the crop edge, else a sliver of it shows.
         if box["x"] + box["w"] < 0.5:
-            x = max(x, box["x"] + box["w"])
+            x = max(x, box["x"] + box["w"] + m)
         elif box["x"] > 0.5:
-            x = min(x, box["x"] - cw)
-        return {"scene": "cam", "cam": cam, "content": rect(x, 0, cw, 1)}
+            x = min(x, box["x"] - m - cw)
+        return {"scene": "cam", "cam": cam, "content": rect(min(max(x, 0), 1 - cw), y, cw, 1 - y)}
     if share < STATIC_SHARE:
         # Browser/tweet/menu scene: a crop cuts the page, so show the whole screen below the cam,
         # minus the cam column when the strip beside it is wide (no duplicate cam, bigger text).

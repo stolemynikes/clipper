@@ -283,14 +283,16 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   };
   const encode = async (out: string, ch: Change) => {
     const own = ch.gameCrop?.[cfg.name] ?? (ch.wideGame ? { x: 0, y: 0, w: 1, h: 1, fit: 'stack' as const } : undefined); // only the plain cam scene: stack/full layouts already pick their own content
-    const lay: typeof layout = own && layout.cam && !layout.fit ? { ...layout, content: own, ...(own.fit && { fit: own.fit }) } : ch.followFace && pan ? { ...layout, pan } : layout;
+    // A streamer's own crop also replaces the auto stack (wide game beside the cam): it is measured to skip his overlays.
+    const fits = (f: Layout['fit']) => !f || (f === 'stack' && !!ch.gameCrop?.[cfg.name]);
+    const lay: typeof layout = own && layout.cam && fits(layout.fit) ? { ...layout, content: own, fit: own.fit } : ch.followFace && pan ? { ...layout, pan } : layout;
     const dy = stackTop(lay), chatTop = 1920 - dy - CHAT_BOX.h - 16; // a whole-frame proposal moves cam + game into a centered block
     const subs = out.replace('.mp4', '.ass');
     const captionY = capY(ch, lay), spot = chatSpot(lay, captionY); // fullcam: a free spot beside the head, null = no box
     writeFileSync(join(dir, subs), buildAss({
       words: !cfg.captionStyle && genre?.captions === null ? [] : ch.speakerColors ? words : words.map(({ sp: _, ...w }) => w), durationSec, tag: cfg.tag,
-      // tag in the middle: under the captions, or above them when they sit low; stack: just above the burst chat
-      tagY: dy ? chatTop - 36 : captionY > 1420 ? captionY - 130 : 1560, // music: the song speaks, no lyrics on screen
+      // tag on the cam/game seam (owner 2026-11-30) unless the hook title sits there; else under/above the captions; stack: above the burst chat
+      tagY: dy ? chatTop - 36 : layout.cam && !(ch.hookTitle && title?.hook) ? 768 : captionY > 1420 ? captionY - 130 : 1560, // music: the song speaks, no lyrics on screen
       disclosureSec: settings.clip.disclosureSec, chat: burstOn(ch) ? chat : settings.clip.chatCards ? calm : [], // reacted-to cards off unless clip.chatCards (owner 2026-11-30)
       // #ad goes in the post text + platform paid-promotion toggle; burned in only if the campaign brief asks for it.
       disclosure: (cfg.campaign?.disclosureInVideo ?? settings.clip.disclosureInVideo) ? disclosure : null,
@@ -299,7 +301,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
       wordsPerChunk: ch.wordsPerChunk, // style default unless an approved proposal sets it
       censor,
       // stack: everything moves down with the centered block; chat sits on the game's bottom edge. Shift capped above the app buttons.
-      captionY, chatY: layout.cam ? 820 + dy : spot ?? 150, burstY: layout.cam ? (dy ? chatTop : 1600) : spot ?? 150,
+      captionY, chatY: layout.cam ? (dy ? chatTop : captionY > 1300 ? 820 : 1460) : spot ?? 150, burstY: layout.cam ? (dy ? chatTop : 1600) : spot ?? 150, // cam: chat line low on the game, above the tag
     }));
     // cwd = clip dir + relative forward-slash paths: avoids escaping "E:" inside the ffmpeg filter string.
     const graph = filterGraph(lay, subs, fwd(relative(dir, join(paths.rootDir, 'assets', 'fonts'))),
@@ -314,7 +316,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const pre = proof ? 'proof-' : 'clip-'; // proof never overwrites a real clip.mp4
   // Would be a byte copy of live: no plain cam scene for a crop, no music-only part to duck.
   const run = props.filter((p) => {
-    const why = (p.change.gameCrop || p.change.wideGame) && (!layout.cam || layout.fit) ? 'crop not used on this layout' : p.change.followFace && !pan ? 'no single moving face here'
+    const why = (p.change.gameCrop || p.change.wideGame) && (!layout.cam || (layout.fit && !(layout.fit === 'stack' && p.change.gameCrop?.[cfg.name]))) ? 'crop not used on this layout' : p.change.followFace && !pan ? 'no single moving face here'
       : p.change.jumpCut && (live.coldOpen || p.change.coldOpen) && teaser ? 'cold open already reorders this clip' : p.change.coldOpen && !teaser ? 'no clean payoff cut' : p.change.duckVol !== undefined && !duckFilter(talk) ? 'no talking over music here' : p.change.chatBurst !== undefined && !burst.length ? 'chat never goes wild here' : p.change.sfxCaptions && !sfx.length ? 'no laughs or screams here' : p.change.hookTitle && !title?.hook ? 'no hook' : p.change.hookTitle && hookSpot(layout) == null ? 'title would cover the face' : p.change.speakerColors && new Set(words.map((w) => w.sp).filter((x) => x != null)).size < 2 ? 'one speaker here' : null;
     if (why) log.info(`${p.id}: ${why}, skipped`);
     return !why;
