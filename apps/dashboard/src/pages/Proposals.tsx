@@ -28,9 +28,20 @@ function Score({ p }: { p: Proposal }) {
     </div>);
   if (!p.score) return <p className="text-sm text-m">{p.allPairs} of 20 tests done. The score shows after 20.</p>;
   const { wins, n, share, low, high } = p.score, unclear = low <= 0.5 && high >= 0.5;
+  const tone = unclear ? 'text-warn' : share > 0.5 ? 'text-up' : 'text-down', bg = unclear ? 'bg-warn' : share > 0.5 ? 'bg-up' : 'bg-down';
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-lg font-semibold">New version wins {wins % 1 ? wins.toFixed(1) : wins} of {n} ({pct(share)})</p>
+      <div className="flex items-baseline gap-3">
+        <span className={`num text-5xl font-bold leading-none ${tone}`}>{pct(share)}</span>
+        <span className={`text-lg font-semibold ${tone}`}>{unclear ? 'Unclear' : share > 0.5 ? 'Better' : 'Worse'}</span>
+      </div>
+      {/* likely range as a band, 50% = no difference */}
+      <div className="relative h-2 my-2 rounded-full bg-r" role="img" aria-label={`Likely between ${pct(low)} and ${pct(high)}, 50% means no difference`}>
+        <div className={`absolute inset-y-0 rounded-full opacity-40 ${bg}`} style={{ left: pct(low), width: pct(high - low) }} />
+        <div className={`absolute -inset-y-1 w-1 rounded-full ${bg}`} style={{ left: `calc(${pct(share)} - 2px)` }} />
+        <div className="absolute -inset-y-1.5 left-1/2 w-px bg-m" />
+      </div>
+      <p className="text-sm font-semibold">New version wins {wins % 1 ? wins.toFixed(1) : wins} of {n}</p>
       <p className="text-sm text-m">Probably between {pct(low)} and {pct(high)}. {unclear ? 'That includes 50%, so it could still be luck.' : share > 0.5 ? 'Clearly better than the current version.' : 'Clearly worse than the current version.'}</p>
     </div>
   );
