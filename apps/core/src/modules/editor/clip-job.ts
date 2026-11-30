@@ -236,6 +236,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   }
   const chat = [...matchChat(t.words, chatLines).filter((c) => !busy || c.e <= busy[0] || c.s >= busy[1]), ...(twitchChat ? [] : burst)]
     .map((c) => ({ ...c, s: Math.max(0, c.s - lead), e: Math.min(c.e, cut) - lead })).filter((c) => c.e > 0.5 && c.s < durationSec);
+  const calm = matchChat(t.words, chatLines).map((c) => ({ ...c, s: Math.max(0, c.s - lead), e: Math.min(c.e, cut) - lead })).filter((c) => c.e > 0.5 && c.s < durationSec); // burst off: only reacted-to cards
 
   const genre = isFootage(cfg) && cfg.genre ? GENRES[cfg.genre] : undefined;
   const title = old || proof ? null : await makeTitle(transcript, cfg.name, pickStyle(styleStats(db)), kind); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
@@ -290,7 +291,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
       words: !cfg.captionStyle && genre?.captions === null ? [] : ch.speakerColors ? words : words.map(({ sp: _, ...w }) => w), durationSec, tag: cfg.tag,
       // tag in the middle: under the captions, or above them when they sit low; stack: just above the burst chat
       tagY: dy ? chatTop - 36 : captionY > 1420 ? captionY - 130 : 1560, // music: the song speaks, no lyrics on screen
-      disclosureSec: settings.clip.disclosureSec, chat: burstOn(ch) ? chat : [], // owner 2026-11-30: no "he reacts to this" chat cards
+      disclosureSec: settings.clip.disclosureSec, chat: burstOn(ch) ? chat : settings.clip.chatCards ? calm : [], // reacted-to cards off unless clip.chatCards (owner 2026-11-30)
       // #ad goes in the post text + platform paid-promotion toggle; burned in only if the campaign brief asks for it.
       disclosure: (cfg.campaign?.disclosureInVideo ?? settings.clip.disclosureInVideo) ? disclosure : null,
       style: ch.captionStyle ?? cfg.captionStyle ?? genre?.captions ?? settings.clip.captionStyle,
