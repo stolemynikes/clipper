@@ -19,7 +19,7 @@ export interface Overview {
 export interface ReviewClip {
   id: number; streamer: string; seconds: number; at: number; title: string | null; hook: string | null; strength: number;
   reasons: string[]; warnings: string[]; source: string; platforms: string[]; tag: string | null; maxSec: number | null;
-  look: 'zoom' | 'whole' | null; swapping: boolean; v: number; // look: null = no cam scene, one layout only
+  look: 'zoom' | 'whole' | 'none' | null; swapping: boolean; v: number; // look: none = no cam scene, one layout only; null = rendered before looks were stored
 }
 
 export interface Proposal {

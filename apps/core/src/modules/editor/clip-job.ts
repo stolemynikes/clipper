@@ -205,7 +205,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   let layout = isFootage(cfg) ? await footageLayout(src, cfg, lead, cut) : await detectLayout(src, cfg.facecam ?? null, lead, cut);
   // 2+ people on screen: caption colour per speaker, only when live or a tested proposal wants it (owner: test first).
   if ((layout.faces ?? 0) >= 2 && (live.speakerColors || props.some((p) => p.change.speakerColors))) await tagSpeakers(src, lead, cut, words);
-  if (look && !layout.cam) { rmSync(src, { force: true }); return log.warn(`look ${momentId}: no cam scene, one layout only`); }
+  if (look && !layout.cam) { rmSync(src, { force: true }); if (prev) db.update(clips).set({ compliance: { ...prev.compliance, look: 'none' } }).where(eq(clips.id, prev.id)).run(); return log.warn(`look ${momentId}: no cam scene, one layout only`); }
   if (proof) log.info(`proof layout: ${JSON.stringify(layout)}; music spans: ${JSON.stringify(music?.musicSec ?? [])}; stem ${music?.stemRatio ?? '-'} ${JSON.stringify(music?.stemSec ?? [])} in ${lead.toFixed(1)}-${cut.toFixed(1)}`); // why a proposal does or does not change the output
   if (layout.fit === 'full' && !proof) {
     // Static page (website, tweet) under the cam: watches worse than gameplay or a face, so it ranks lower in review.
@@ -366,7 +366,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   }
   if (proof) for (const f of [...(had ? [] : [src]), join(dir, 'twitch-chat.mov'), join(dir, 'twitch-chat.json')]) rmSync(f, { force: true });
   if (proof) return log.info(`proof ${momentId}: ${run.map((p) => p.id).join(', ')} rendered as proof-*.mp4`); // no DB change, no judge
-  const shown = layout.cam ? (live.wideGame && !live.gameCrop?.[cfg.name] ? 'whole' : 'zoom') : undefined; // the learning signal: which look the owner kept
+  const shown = layout.cam ? (live.wideGame && !live.gameCrop?.[cfg.name] ? 'whole' : 'zoom') : 'none'; // the learning signal: which look the owner kept
   if (look) {
     renameSync(join(dir, liveOut), join(dir, 'clip.mp4')); rmSync(join(dir, 'look.ass'), { force: true });
     for (const f of [src, join(dir, 'twitch-chat.mov'), join(dir, 'twitch-chat.json')]) rmSync(f, { force: true });

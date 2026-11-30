@@ -88,7 +88,7 @@ export function Review({ focus }: { focus?: number }) {
           </AnimatePresence>
           {c.swapping ? <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} role="status" className="absolute inset-0 rounded-[20px] bg-bg/70 backdrop-blur-sm flex flex-col items-center justify-center gap-3 text-sm"><span className="spin" style={{ width: 24, height: 24, borderRadius: 12 }} />Making the new layout…</motion.div> : null}
           </div>
-          {c.look ? (
+          {c.look !== 'none' ? (
             <div className="segs self-start" role="group" aria-label="Layout">
               {LOOKS.map(([k, label]) => <button key={k} className="seg" aria-pressed={c.look === k} disabled={c.swapping} onClick={() => swap(k)}>{label}</button>)}
             </div>
