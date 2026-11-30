@@ -152,7 +152,9 @@ export async function analyzeVod(db: Db, { sourceId, vodId, practice }: { source
   if (cfg.platform === 'youtube') picked = await youtubeMoments(source.url, source.durationSec ?? 0, settings.scoring, limits, kindFor(cfg), dir);
   else if (cfg.platform === 'footage') picked = await footageMoments(source.url, source.durationSec ?? 0, settings.scoring, limits, kindFor(cfg), dir);
   else {
-    const vod = await getVod(vodId);
+    const vod = await getVod(vodId).catch((e: Error) => { // deleted/expired on Twitch: retries can't bring it back, nothing for the owner to do
+      throw /not found/.test(e.message) ? new Stop(e.message) : e;
+    });
     chat = await downloadChat(vodId, dir, source.durationSec ?? 0);
     viewerClips = (await getVodClips(vod)).map((c) => ({ offset: c.vod_offset!, duration: c.duration }));
     // shortcut: audioPeak not computed for VODs yet (needs the full audio track); weight has no effect until it is.
