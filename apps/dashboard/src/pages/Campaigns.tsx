@@ -134,12 +134,15 @@ export function CampaignPage({ name }: { name: string }) {
             {c.maxPerClip ? <Row k="Max per clip" v={money(c.maxPerClip)} /> : null}
             <Row k="Ends" v={new Date(c.endsAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} />
           </section>
+          {c.genre || c.disclosure ? <section className="card flex flex-col gap-3 shrink-0">
+            <h2 className="text-[17px] font-semibold m-0">Snip also does</h2>
+            {c.genre ? <Rule ok text={GENRE[c.genre]} /> : null}
+            {c.disclosure ? <Rule ok text="#ad on every clip: Content Rewards rule (FTC)" /> : null}
+          </section> : null}
           <section className="card flex flex-col gap-3 md:flex-1 md:min-h-0 scroll">
             <h2 className="text-[17px] font-semibold m-0">Rules</h2>
             <div className="flex flex-wrap gap-2">{c.platforms.map((p) => <span key={p} className="pill">{PLATFORM[p] ?? p}</span>)}</div>
             {c.tag ? <Rule ok text={`Tag ${c.tag}`} /> : null}
-            {c.genre ? <Rule ok text={GENRE[c.genre]} /> : null}
-            {c.disclosure ? <Rule ok text="#ad on every clip: Content Rewards rule (FTC), not from this brief" /> : null}
             {c.hashtags.length ? <Rule ok text={`Hashtags: ${c.hashtags.join(' ')}`} /> : null}
             {c.facts.map((f) => <Rule key={f} ok text={f} />)}
             {c.warnings.map((w) => <Rule key={w} text={w} />)}
