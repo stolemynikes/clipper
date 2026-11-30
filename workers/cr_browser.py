@@ -142,13 +142,19 @@ def settle(page) -> None:
 def nav(page, label: str) -> None:
     """Clicks a sidebar item (Discover, Campaigns, Settings, Submissions, ...)."""
     links = page.get_by_role("link", name=label, exact=True)
-    for i in range(links.count()):  # an icon rail and the open sidebar both carry the link; only one takes clicks
+    for _ in range(10):  # a Chrome this run just started may still be loading or hydrating the sidebar
         try:
-            links.nth(i).click(timeout=3000, trial=True)
+            links.first.wait_for(state="attached", timeout=10_000)
         except Exception:
-            continue
-        human_click(page, links.nth(i))
-        return settle(page)
+            pass
+        for i in range(links.count()):  # an icon rail and the open sidebar both carry the link; only one takes clicks
+            try:
+                links.nth(i).click(timeout=3000, trial=True)
+            except Exception:
+                continue
+            human_click(page, links.nth(i))
+            return settle(page)
+        page.wait_for_timeout(2000)
     raise SystemExit(json.dumps({"error": f"no clickable sidebar link: {label}"}))
 
 
