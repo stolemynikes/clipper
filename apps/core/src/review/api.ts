@@ -66,7 +66,7 @@ function campaignRow(s: StreamerConfig, posts: Post[], busy = new Set<string>())
   const { facts, warnings } = campaignNotes(c), cr = c.platform === 'content_rewards' ? crState(c.url, [s.name, s.channel]) : null;
   return {
     closed: Boolean(cr?.closed), budget: cr?.budget || null, left: cr?.budget ? cr.left : null,
-    name: s.name, tag: s.tag, site: c.platform, status: st.label, hint: st.hint ?? null, open: campaignOpen(c), on: s.enabled === true && campaignOpen(c), stage: s.stage ?? 'clips', genre: s.genre ?? null,
+    name: s.name, title: s.campaign?.url ? cachedDiscover().campaigns.find((x) => x.id === s.campaign!.url!.split('/').pop())?.name ?? null : null, tag: s.tag, site: c.platform, status: st.label, hint: st.hint ?? null, open: campaignOpen(c), on: s.enabled === true && campaignOpen(c), stage: s.stage ?? 'clips', genre: s.genre ?? null,
     endsAt: c.endsAt, daysLeft: daysLeft(c.endsAt), ratePer1k: c.ratePer1k, maxPerClip: c.maxPerClip, pool: c.pool ?? null, url: c.url ?? null,
     platforms: (Array.isArray(c.rules?.platforms) ? c.rules.platforms : []).map(String), views, earned, posts: mine.length,
     perClip: expectedPerClip(c, p?.medianShortViews), study: p ? { done: p.done, total: p.total, finished: Boolean(p.finished), error: p.error ?? null } : null,

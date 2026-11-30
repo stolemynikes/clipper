@@ -23,7 +23,7 @@ function BudgetBar({ c }: { c: Campaign }) {
 export function Campaigns() {
   const { data, isLoading } = useCampaigns();
   const [f, setF] = useState(0), [q, setQ] = useState('');
-  const rows = (data ?? []).filter(FILTERS[f][1]).filter((c) => c.name.includes(q.trim().toLowerCase())).sort((a, b) => Number(b.on) - Number(a.on) || Number(b.open) - Number(a.open) || a.daysLeft - b.daysLeft);
+  const rows = (data ?? []).filter(FILTERS[f][1]).filter((c) => `${c.name} ${c.title ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => Number(b.on) - Number(a.on) || Number(b.open) - Number(a.open) || a.daysLeft - b.daysLeft);
   const more = useMore(rows, 25);
   const n = (i: number) => (data ?? []).filter(FILTERS[i][1]).length;
   const running = n(1), join = n(2);
@@ -42,7 +42,7 @@ export function Campaigns() {
               <thead><tr><th>Streamer</th><th className="hidden lg:table-cell">Platform</th><th className="hidden md:table-cell">Pays</th><th className="r hidden md:table-cell">Your views</th><th className="r hidden sm:table-cell">Earned</th><th className="hidden md:table-cell">Time left</th><th>Status</th><th aria-hidden /></tr></thead>
               <tbody>{more.shown.map((c) => (
                 <tr key={c.name} className="cursor-pointer" onClick={() => { location.hash = `#/campaigns/${c.name}`; }}>
-                  <td><a href={`#/campaigns/${c.name}`} className="no-underline font-medium flex items-center gap-3"><span className="av" aria-hidden>{c.name[0].toUpperCase()}</span>{c.name}{c.genre ? <span className="pill capitalize">{c.genre}</span> : null}</a></td>
+                  <td><a href={`#/campaigns/${c.name}`} className="no-underline font-medium flex items-center gap-3"><span className="av" aria-hidden>{c.name[0].toUpperCase()}</span><span className="flex flex-col min-w-0"><span className="flex items-center gap-3">{c.name}{c.genre ? <span className="pill capitalize">{c.genre}</span> : null}</span>{c.title ? <span className="block text-f text-[13px] font-normal truncate max-w-[44vw] md:max-w-[40ch]">{c.title}</span> : null}</span></a></td>
                   <td className="hidden lg:table-cell text-m">{c.platforms.length ? <span className="flex gap-2.5">{c.platforms.map((k) => <span key={k} title={PLATFORM[k] ?? k}><Icon name={k === 'x' ? 'xlogo' : k} size={18} label={PLATFORM[k] ?? k} /></span>)}</span> : <span className="capitalize">{c.site.replace(/_/g, ' ')}</span>}</td>
                   <td className="hidden md:table-cell num"><div className="flex items-center gap-4"><span className="whitespace-nowrap min-w-[96px]">{pay(c)}</span><BudgetBar c={c} /></div></td>
                   <td className="r hidden md:table-cell num">{count(c.views)}</td>
@@ -50,7 +50,7 @@ export function Campaigns() {
                   <td className="hidden md:table-cell w-[160px]"><div className="flex flex-col gap-1.5"><span className={`text-[13px] num whitespace-nowrap ${c.open && c.daysLeft <= 2 ? 'text-warn' : 'text-m'}`}>{ends(c)}</span>
                     {/* shortcut: no start date stored, bar assumes a 30-day campaign */}
                     <div className="bar"><i style={{ width: `${c.open ? Math.min(100, (c.daysLeft / 30) * 100) : 0}%`, background: c.daysLeft <= 2 ? 'var(--color-warn)' : undefined }} /></div></div></td>
-                  <td><div className="flex flex-col items-start gap-1"><span className="pill"><span className="dot" style={{ background: tone(c) }} />{c.closed ? 'Submissions closed' : c.status}</span>{!c.closed && c.hint ? <span className="text-f text-[13px] whitespace-nowrap">{c.hint}</span> : null}</div></td>
+                  <td><div className="flex flex-col items-start gap-1"><span className="pill"><span className="dot" style={{ background: tone(c) }} />{c.closed ? <><span className="md:hidden">Closed</span><span className="hidden md:inline">Submissions closed</span></> : c.status}</span>{!c.closed && c.hint ? <span className="hidden md:inline text-f text-[13px] whitespace-nowrap">{c.hint}</span> : null}</div></td>
                   <td className="r text-f w-8"><Icon name="next" size={16} /></td>
                 </tr>))}
               </tbody>
