@@ -5,6 +5,7 @@ import { ago, PLATFORM, post, useReview, type ReviewClip } from '../api.ts';
 import { Empty, Icon, Page, Skeleton, useToast } from '../ui.tsx';
 
 const why = (r: string) => /clipped/.test(r) ? 'scissors' : /[Cc]hat/.test(r) ? 'chat' : /laugh|emote/i.test(r) ? 'smile' : /loud|volume|scream/i.test(r) ? 'volume' : /lower|website|away/i.test(r) ? 'alert' : 'check';
+const LOOKS = [['zoom', 'Zoomed game'], ['whole', 'Whole screen']] as const;
 const strength = (n: number) => n >= 8 ? ['Strong moment', 'text-up'] : n >= 5 ? ['Good moment', 'text-a'] : ['Weak moment', 'text-warn'];
 
 function Checks({ c }: { c: ReviewClip }) {
@@ -38,8 +39,17 @@ export function Review({ focus }: { focus?: number }) {
     </div>
   );
 
+  const swap = async (look: 'zoom' | 'whole') => {
+    if (!c || c.swapping || look === c.look) return;
+    try {
+      await post(`/clip/${c.id}/look/${look}`);
+      toast({ text: `Making it with the ${look === 'whole' ? 'whole screen' : 'zoomed game'}. Takes about a minute.`, tone: 'info' });
+    } catch { toast({ text: 'That did not work. Try again.', tone: 'info' }); }
+    qc.invalidateQueries({ queryKey: ['review'] });
+  };
+
   const decide = useCallback(async (keep: boolean) => {
-    if (!c || busy) return;
+    if (!c || busy || c.swapping) return; // a swap still writes the file: keep would post the old one
     setBusy(true);
     try {
       await post(`/clip/${c.id}/${keep ? 'approve' : 'reject'}`);
@@ -70,11 +80,19 @@ export function Review({ focus }: { focus?: number }) {
       {chips}
       <div className="flex flex-col md:flex-row gap-6 md:flex-1 md:min-h-0">
         <div className="flex flex-col gap-4 md:w-fit md:max-w-[396px] shrink-0 md:min-h-0">
+          <div className="relative">
           <AnimatePresence mode="wait">
-            <motion.video key={c.id} src={`/clip/${c.id}.mp4`} controls playsInline autoPlay preload="metadata"
+            <motion.video key={`${c.id}-${c.v}`} src={`/clip/${c.id}.mp4?v=${c.v}`} controls playsInline autoPlay preload="metadata"
               initial={{ opacity: 0, scale: .98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: .12 } }}
               className={`w-full aspect-[9/16] md:w-auto ${chips ? 'md:h-[min(704px,calc(100vh/var(--z,1)-250px))]' : 'md:h-[min(704px,calc(100vh/var(--z,1)-180px))]'} rounded-[20px] bg-black object-contain border border-line`} />
           </AnimatePresence>
+          {c.swapping ? <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} role="status" className="absolute inset-0 rounded-[20px] bg-bg/70 backdrop-blur-sm flex flex-col items-center justify-center gap-3 text-sm"><span className="spin" style={{ width: 24, height: 24, borderRadius: 12 }} />Making the new layout…</motion.div> : null}
+          </div>
+          {c.look ? (
+            <div className="segs self-start" role="group" aria-label="Layout">
+              {LOOKS.map(([k, label]) => <button key={k} className="seg" aria-pressed={c.look === k} disabled={c.swapping} onClick={() => swap(k)}>{label}</button>)}
+            </div>
+          ) : null}
           {list.length > 1 ? (
             <div className="hidden md:flex flex-col gap-2 min-h-0">
               <span className="kicker">Up next · {list.length - 1}</span>
@@ -99,8 +117,8 @@ export function Review({ focus }: { focus?: number }) {
             </section>
           </div>
           <div className="grid grid-cols-2 gap-3 mt-auto fixed bottom-20 inset-x-0 z-30 px-4 py-3 bg-bg/95 backdrop-blur border-t-1 border-line md:static md:p-0 md:bg-transparent md:backdrop-blur-none md:border-0">
-            <button className="btn big" disabled={busy} onClick={() => decide(false)}><Icon name="x" />Skip <span className="kbd hidden md:inline">S</span></button>
-            <button className="btn btn-1 big" disabled={busy} onClick={() => decide(true)}><Icon name="check" />Keep and post <span className="kbd hidden md:inline">K</span></button>
+            <button className="btn big" disabled={busy || c.swapping} onClick={() => decide(false)}><Icon name="x" />Skip <span className="kbd hidden md:inline">S</span></button>
+            <button className="btn btn-1 big" disabled={busy || c.swapping} onClick={() => decide(true)}><Icon name="check" />Keep and post <span className="kbd hidden md:inline">K</span></button>
           </div>
         </div>
       </div>

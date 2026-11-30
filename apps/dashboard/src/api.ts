@@ -19,6 +19,7 @@ export interface Overview {
 export interface ReviewClip {
   id: number; streamer: string; seconds: number; at: number; title: string | null; hook: string | null; strength: number;
   reasons: string[]; warnings: string[]; source: string; platforms: string[]; tag: string | null; maxSec: number | null;
+  look: 'zoom' | 'whole' | null; swapping: boolean; v: number; // look: null = no cam scene, one layout only
 }
 
 export interface Proposal {
@@ -45,7 +46,8 @@ export const post = async (path: string, body?: object) => {
 
 const live = { refetchInterval: 15_000 };
 export const useOverview = () => useQuery({ queryKey: ['overview'], queryFn: () => get<Overview>('/api/overview'), ...live });
-export const useReview = () => useQuery({ queryKey: ['review'], queryFn: () => get<ReviewClip[]>('/api/review'), ...live });
+export const useReview = () => useQuery({ queryKey: ['review'], queryFn: () => get<ReviewClip[]>('/api/review'),
+  refetchInterval: (q) => (q.state.data?.some((c) => c.swapping) ? 3_000 : 15_000) }); // swap: show the new video soon after it lands
 export const useCampaigns = () => useQuery({ queryKey: ['campaigns'], queryFn: () => get<Campaign[]>('/api/campaigns'), ...live });
 export const useCampaign = (name: string) => useQuery({ queryKey: ['campaign', name], queryFn: () => get<CampaignDetail>(`/api/campaigns/${name}`), ...live });
 

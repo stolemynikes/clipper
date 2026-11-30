@@ -9,12 +9,12 @@ import { readProgress } from '../modules/learner/study.ts';
 import { CATEGORIES, type Kind, learnedLines, NEED, patterns, readNow, readRows } from '../modules/learner/patterns.ts';
 import { MIN_N, readLearned } from '../modules/learner/weights.ts';
 import { accountWarnings, allStreamers, campaignStatus, expectedPerClip } from './campaigns.ts';
-import { bestScores, isOff, pendingClips, rating, status } from './review.ts';
+import { bestScores, isOff, pendingClips, rating, status, swapping } from './review.ts';
 import { reasons } from './server.ts';
 import { isPractice } from '../modules/practice/practice.ts';
 import { accountStats, accountVia, connectUrl, earn, LABEL, setupInfo, channelInfo } from './setup.ts';
 import { getSettings } from './settings.ts';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { desc, eq, gte, inArray, and } from 'drizzle-orm';
 import { accounts as accountRows, clips, moments, posts as postRows } from '../db/schema.ts';
 import { sourceContext } from '../modules/vod-clipper/analyze.ts';
@@ -105,14 +105,15 @@ function overview(db: Db) {
 }
 
 function review(db: Db) {
-  const best = bestScores(db), camps = new Map(allStreamers().map((s) => [s.name, s])), on = loadSettings().platforms;
+  const best = bestScores(db), busy = swapping(db), camps = new Map(allStreamers().map((s) => [s.name, s])), on = loadSettings().platforms;
   return pendingClips(db).map(({ clip, moment, source, streamer }) => {
     const sig = (moment.signals ?? {}) as Record<string, number>, c = camps.get(streamer.name)?.campaign;
     return {
       id: clip.id, streamer: streamer.name, seconds: Math.round(clip.durationSec ?? 0), at: clip.createdAt.getTime(), title: clip.title, hook: clip.hook,
       strength: rating(moment.score, best.get(source.id) ?? 0, sig.layoutPenalty ?? 0), reasons: reasons(sig),
       warnings: (clip.compliance?.warnings ?? []) as string[], source: `${source.url}?t=${Math.floor(moment.startSec)}s`,
-      platforms: (Array.isArray(c?.rules?.platforms) ? c.rules.platforms : []).map(String).filter((p) => on[p as keyof typeof on]), tag: camps.get(streamer.name)?.tag ?? null, maxSec: c?.maxSec ?? null, // platforms: only where the publisher posts
+      platforms: (Array.isArray(c?.rules?.platforms) ? c.rules.platforms : []).map(String).filter((p) => on[p as keyof typeof on]), tag: camps.get(streamer.name)?.tag ?? null, maxSec: c?.maxSec ?? null,
+      look: (clip.compliance?.look ?? null) as string | null, swapping: busy.has(moment.id), v: existsSync(clip.filePath) ? Math.round(statSync(clip.filePath).mtimeMs) : 0, // v: new video after a swap // platforms: only where the publisher posts
     };
   });
 }

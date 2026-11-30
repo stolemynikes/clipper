@@ -7,7 +7,8 @@ import { clips, jobs, moments, sources, streamers } from '../db/schema.ts';
 import { paths } from '../env.ts';
 import { loadSettings, type AutoKeep } from '../config.ts';
 import { logger, redact } from '../log.ts';
-import type { Job } from '../queue/queue.ts';
+import { enqueue, type Job } from '../queue/queue.ts';
+import type { Look } from '../modules/editor/look.ts';
 import { queuePublish } from '../modules/publisher/publish.ts';
 import { discordReview } from '../discord/bot.ts';
 
@@ -64,6 +65,17 @@ export function decide(db: Db, id: number, approved: boolean): boolean {
   if (approved && loadSettings().publish?.auto !== false) queuePublish(db, id); // off: the clip waits on Ready to post
   return true;
 }
+
+/** Review page "Try other layout": re-encode this clip in that look, ahead of the queue. False if already handled or one is running. */
+export function swapLook(db: Db, id: number, look: Look): boolean {
+  const clip = getClip(db, id);
+  if (!clip || clip.status !== 'pending_review' || swapping(db).has(clip.momentId)) return false;
+  enqueue(db, 'clip.look', { momentId: clip.momentId, look }, { runAt: new Date(0), maxAttempts: 2 }); // oldest runAt: claimed before the render backlog
+  return true;
+}
+
+/** Moment ids with a layout swap queued or running. */
+export const swapping = (db: Db) => new Set((db.$client.prepare(`select json_extract(payload, '$.momentId') m from jobs where type = 'clip.look' and status in ('queued', 'running')`).all() as { m: number }[]).map((r) => r.m));
 
 /** Auto-keep only on human signals (viewer clips + chat), never on loudness, and only with a clean compliance check. */
 export function autoKeep(signals: Record<string, number>, warnings: string[], cfg: AutoKeep | undefined): boolean {

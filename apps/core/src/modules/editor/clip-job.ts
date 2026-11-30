@@ -23,6 +23,7 @@ import { pickStyle, styleStats } from '../learner/title-style.ts';
 import { transcribe } from './whisper.ts';
 import { activeProposals, proposals, type Change, isLength, kindFor, tweaks } from '../practice/proposals.ts';
 import { keepWindow, tried } from '../practice/practice.ts';
+import { defaultLook, type Look, withLook } from './look.ts';
 
 const log = logger('editor');
 const fwd = (p: string) => p.replaceAll('\\', '/');
@@ -129,18 +130,19 @@ export async function fetchSection(url: string, from: number, to: number, out: s
 }
 
 /** retest: practice moment rendered before, raw window kept; encode only the proposals it has not tried.
- *  redo: render a reviewed moment again from scratch into its existing clip row (lost or badly framed clip.mp4). */
-export async function renderClip(db: Db, { momentId, practice, retest, proof, redo }: { momentId: number; practice?: boolean; retest?: boolean; proof?: string[]; redo?: boolean }) {
+ *  redo: render a reviewed moment again from scratch into its existing clip row (lost or badly framed clip.mp4).
+ *  look: owner swapped the layout on the review page; re-encode clip.mp4 only, title, status and review stay. */
+export async function renderClip(db: Db, { momentId, practice, retest, proof, redo, look }: { momentId: number; practice?: boolean; retest?: boolean; proof?: string[]; redo?: boolean; look?: Look }) {
   const moment = db.select().from(moments).where(eq(moments.id, momentId)).get();
   if (!moment) throw new Error(`moment ${momentId} not found`);
-  const prev = db.select().from(clips).where(eq(clips.momentId, momentId)).get(), old = redo ? undefined : prev;
+  const prev = db.select().from(clips).where(eq(clips.momentId, momentId)).get(), old = redo || look ? undefined : prev;
   if (old && !(retest && practice) && !proof) return log.info(`moment ${momentId} already rendered`);
   const { source, cfg } = sourceContext(db, moment.sourceId);
   const settings = loadSettings();
   const hw = readHardwareConfig();
   const dir = join(paths.dataDir, 'clips', String(momentId));
   mkdirSync(dir, { recursive: true });
-  if (!proof) db.update(moments).set({ status: 'rendering' }).where(eq(moments.id, momentId)).run();
+  if (!proof && !look) db.update(moments).set({ status: 'rendering' }).where(eq(moments.id, momentId)).run();
 
   // Only the moment itself is downloaded, never the whole VOD.
   const src = join(dir, 'src.mp4'); // already there for a re-test or a study clip
@@ -154,13 +156,13 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const sc = settings.scoring;
   const maxSec = cfg.campaign?.maxSec ?? settings.clip.maxSec;
   const peakRel = (moment.signals?.peakAt ?? moment.endSec - sc.windowSec - (sc.tailSec ?? 0)) - moment.startSec;
-  const kind = kindFor(cfg), live = tweaks(undefined, kind); // only owner-approved proposals change live clips (practice-plan: freeze the automatic tweaks)
+  const kind = kindFor(cfg), live = withLook(tweaks(undefined, kind), cfg.name, look ?? (prev ? undefined : defaultLook(db, source.streamerId))); // only owner-approved proposals change live clips (practice-plan: freeze the automatic tweaks)
   const target = settings.clip.targetSec ?? [settings.clip.minSec, maxSec];
   const trimFor = (ch: Change) => trimWindow({ words: t.words, durationSec: moment.endSec - moment.startSec, peakRel, windowSec: sc.windowSec,
     tailSec: sc.tailSec ?? 0, targetSec: [target[0], Math.max(target[0], ch.maxLen ?? target[1])], minSec: settings.clip.minSec, maxSec, leadSec: ch.leadSec, deadAirSec: ch.deadAirSec });
   const { start: lead, end: cut } = trimFor(live);
   const words = t.words.filter((w) => w.s >= lead && w.s < cut).map((w) => ({ ...w, s: w.s - lead, e: Math.min(w.e, cut) - lead }));
-  if (proof && ((peakDb ?? 0) < SILENT_DB)) return log.warn(`proof ${momentId}: silent`);
+  if ((proof || look) && ((peakDb ?? 0) < SILENT_DB)) return log.warn(`${look ? 'look' : 'proof'} ${momentId}: silent`);
   if ((peakDb ?? 0) < SILENT_DB) {
     rmSync(src, { force: true });
     db.update(moments).set({ status: 'skipped' }).where(eq(moments.id, momentId)).run();
@@ -186,7 +188,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
     budget: cfg.campaign?.budget ? { used, total: cfg.campaign.budget } : null,
     sourceDate: null, // shortcut: VOD air date not stored yet, add it in the watcher when a brief sets sourceFrom strictly
   });
-  if (proof && !compliance.ok) return log.warn(`proof ${momentId}: blocked ${compliance.blocks.join('; ')}`);
+  if ((proof || look) && !compliance.ok) return log.warn(`${look ? 'look' : 'proof'} ${momentId}: blocked ${compliance.blocks.join('; ')}`);
   if (!compliance.ok) {
     rmSync(src, { force: true });
     db.update(moments).set({ status: 'skipped' }).where(eq(moments.id, momentId)).run();
@@ -203,6 +205,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   let layout = isFootage(cfg) ? await footageLayout(src, cfg, lead, cut) : await detectLayout(src, cfg.facecam ?? null, lead, cut);
   // 2+ people on screen: caption colour per speaker, only when live or a tested proposal wants it (owner: test first).
   if ((layout.faces ?? 0) >= 2 && (live.speakerColors || props.some((p) => p.change.speakerColors))) await tagSpeakers(src, lead, cut, words);
+  if (look && !layout.cam) { rmSync(src, { force: true }); return log.warn(`look ${momentId}: no cam scene, one layout only`); }
   if (proof) log.info(`proof layout: ${JSON.stringify(layout)}; music spans: ${JSON.stringify(music?.musicSec ?? [])}; stem ${music?.stemRatio ?? '-'} ${JSON.stringify(music?.stemSec ?? [])} in ${lead.toFixed(1)}-${cut.toFixed(1)}`); // why a proposal does or does not change the output
   if (layout.fit === 'full' && !proof) {
     // Static page (website, tweet) under the cam: watches worse than gameplay or a face, so it ranks lower in review.
@@ -239,7 +242,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const calm = matchChat(t.words, chatLines).map((c) => ({ ...c, s: Math.max(0, c.s - lead), e: Math.min(c.e, cut) - lead })).filter((c) => c.e > 0.5 && c.s < durationSec); // burst off: only reacted-to cards
 
   const genre = isFootage(cfg) && cfg.genre ? GENRES[cfg.genre] : undefined;
-  const title = old || proof ? null : await makeTitle(transcript, cfg.name, pickStyle(styleStats(db)), kind); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
+  const title = look ? (prev?.hook ? { title: prev.title ?? '', hook: prev.hook, style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(transcript, cfg.name, pickStyle(styleStats(db)), kind); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
   const sfx = (music?.sfx ?? []).map(([a, b, w]) => [a - lead, b - lead, w] as [number, number, string]).filter(([a]) => a >= 0);
   // A flagged stem ducks the whole window: per-frame stem spans miss frames between runs (moment 965 kept a loud song at 4-6 s).
   const musicRel = (isFootage(cfg) ? [] : [...music?.musicSec ?? [], ...((music?.stemRatio ?? 0) >= MUSIC_WARN ? [[lead, cut] as [number, number]] : [])]).map(([a, b]) => [Math.max(0, a - lead), b - lead] as [number, number]).filter(([, b]) => b > 0);
@@ -322,7 +325,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
     return !why;
   });
   if (old && !run.length) { if (!proof) keepWindow(dir); return log.info(`moment ${momentId}: nothing here the proposals can change`); }
-  const liveOut = proof ? 'proof-live.mp4' : 'clip.mp4';
+  const liveOut = proof ? 'proof-live.mp4' : look ? 'look.mp4' : 'clip.mp4'; // look: the review page keeps playing the old clip until the swap
   await encode(liveOut, live);
   // fullcam: check the render itself. A cut-off or off-center face gets one re-crop on the measured face; the measured face
   // also moves the chat box off the head. Podcasts (2+ faces) are exempt: one face is off center there on purpose.
@@ -363,11 +366,18 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   }
   if (proof) for (const f of [...(had ? [] : [src]), join(dir, 'twitch-chat.mov'), join(dir, 'twitch-chat.json')]) rmSync(f, { force: true });
   if (proof) return log.info(`proof ${momentId}: ${run.map((p) => p.id).join(', ')} rendered as proof-*.mp4`); // no DB change, no judge
+  const shown = layout.cam ? (live.wideGame && !live.gameCrop?.[cfg.name] ? 'whole' : 'zoom') : undefined; // the learning signal: which look the owner kept
+  if (look) {
+    renameSync(join(dir, liveOut), join(dir, 'clip.mp4')); rmSync(join(dir, 'look.ass'), { force: true });
+    for (const f of [src, join(dir, 'twitch-chat.mov'), join(dir, 'twitch-chat.json')]) rmSync(f, { force: true });
+    db.update(clips).set({ durationSec, transcript, compliance: { ...prev!.compliance, music, look: shown, swapped: true } }).where(eq(clips.id, prev!.id)).run();
+    return log.info(`clip ${prev!.id}: layout swapped to ${look}`);
+  }
   if (run.length) writeFileSync(join(dir, 'proposals.txt'), run.map((p) => p.id).join('\n'));
   for (const f of [...(practice ? [] : [src]), join(dir, 'twitch-chat.mov'), join(dir, 'twitch-chat.json')]) rmSync(f, { force: true });
 
-  if (old) db.update(clips).set({ durationSec, transcript, compliance: { ...compliance, music } }).where(eq(clips.id, old.id)).run();
-  const row = { momentId, filePath: join(dir, 'clip.mp4'), durationSec, transcript, compliance: { ...compliance, music }, title: title?.title, hook: title?.hook, titleStyle: title?.style };
+  if (old) db.update(clips).set({ durationSec, transcript, compliance: { ...compliance, music, look: shown } }).where(eq(clips.id, old.id)).run();
+  const row = { momentId, filePath: join(dir, 'clip.mp4'), durationSec, transcript, compliance: { ...compliance, music, look: shown }, title: title?.title, hook: title?.hook, titleStyle: title?.style };
   const clip = old ?? (prev ? db.update(clips).set(row).where(eq(clips.id, prev.id)).returning().get()
     : db.insert(clips).values({ ...row, ...(practice && { status: 'practice' as const }) }).returning().get());
   db.update(moments).set({ status: 'rendered' }).where(eq(moments.id, momentId)).run();

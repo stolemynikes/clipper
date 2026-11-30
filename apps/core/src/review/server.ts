@@ -14,7 +14,8 @@ import { campaignsRoute } from './campaigns.ts';
 import { apiRoute } from './api.ts';
 import { saveSetting } from './settings.ts';
 import { CSS, esc } from './style.ts';
-import { bestScores, decide, getClip, rating, pendingClips, type ReviewRow, setOff, setPaused, status, type Toggle } from './review.ts';
+import { bestScores, decide, getClip, rating, pendingClips, type ReviewRow, setOff, setPaused, status, swapLook, type Toggle } from './review.ts';
+import type { Look } from '../modules/editor/look.ts';
 import { isPractice, setPractice } from '../modules/practice/practice.ts';
 import { enqueue } from '../queue/queue.ts';
 
@@ -141,6 +142,8 @@ function route(db: Db, req: IncomingMessage, res: ServerResponse) {
   if (po) return res.writeHead(switchProposal(po[1], po[2] === 'off') ? 204 : 409).end();
   const act = /^\/clip\/(\d+)\/(approve|reject)$/.exec(url.pathname);
   if (act) return res.writeHead(decide(db, Number(act[1]), act[2] === 'approve') ? 204 : 409).end();
+  const lk = /^\/clip\/(\d+)\/look\/(zoom|whole)$/.exec(url.pathname);
+  if (lk) return res.writeHead(swapLook(db, Number(lk[1]), lk[2] as Look) ? 204 : 409).end();
   // Discover tab: scan CR and join run as jobs (Chrome clicks take minutes); the page polls /api/discover.
   if (url.pathname === '/discover/scan') { enqueue(db, 'campaign.discover', {}, { maxAttempts: 1 }); return res.writeHead(204).end(); }
   const dj = /^\/discover\/([0-9a-f-]{36})\/join$/.exec(url.pathname);
