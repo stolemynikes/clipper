@@ -40,8 +40,8 @@ What is known about this clip (file name, campaign brief, lyrics heard):
 """${context.slice(0, 2000)}"""
 
 Return JSON with:
-- "moment": one plain sentence: who performs what song at which event, only facts from the text above.
-- "title": 30-60 characters, music-page tone: artists and event first, then why it is worth hearing (the live vocals, the harmony, the crossover). Like "Mumford & Sons x Chris Stapleton live is unreal". True to the text, no drama words, no hashtags. End with exactly one emoji from: 🔥 🎶 🤯.
+- "moment": one plain sentence: who performs what song at which event and what the measured sound does, only facts from the text above.
+- "title": 30-60 characters, a story hook about what happens in the clip, like "Then Stapleton's voice comes in on the chorus" or "This harmony at the CMAs is unreal". Not a label like "Live at the CMAs". Only claim what the Sound line or lyrics show: silent, quiet, hush, drops, explodes, gets loud only when the Sound line says so. Never claim crowd, audience, tears or reactions: they are not measured. No hashtags. End with exactly one emoji from: 🔥 🎶 🤯.
 - "hook": a title card shown for the first 2 seconds, max 8 words: the artists and the event, e.g. "Mumford & Sons × Chris Stapleton · CMAs". Only names from the text above.`;
 }
 

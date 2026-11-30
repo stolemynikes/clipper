@@ -10,6 +10,7 @@ import { logger } from '../../log.ts';
 import { runCmd } from '../../proc.ts';
 import { enqueue } from '../../queue/queue.ts';
 import { sourceContext } from '../vod-clipper/analyze.ts';
+import { loudness } from '../watcher/footage.ts';
 import { burstChat, type ChatLine, matchChat } from './chat-overlay.ts';
 import { trimWindow } from './trim.ts';
 import { CHAT_BOX, CHAT_LAG, renderTwitchChat, vodIdOf } from './twitch-chat.ts';
@@ -42,10 +43,26 @@ export function withCard(ass: string, card: string | null | undefined, y = 470):
 /** Song cut points: short fade in, longer fade out, so the clip never starts or stops with a click. */
 export const songFades = (durSec: number) => `afade=t=in:d=0.3,afade=t=out:st=${Math.max(0, durSec - 1).toFixed(2)}:d=1`;
 
-/** What the title model may name for a performance: file name, the brief's tags and notes, lyrics heard. */
-function songContext(url: string, cfg: StreamerConfig, lyrics: string) {
+/** Measured sound events (dB per second of the clip) the title may claim; "never drops out" stops made-up silence. */
+export function soundFacts(db: number[]): string {
+  if (db.length < 4) return 'Sound: unknown.';
+  const mid = [...db].sort((a, b) => a - b)[db.length >> 1], out: string[] = [];
+  let run = 0;
+  for (let i = 1; i < db.length - 1; i++) { // first/last second are fades
+    run = db[i] < mid - 15 ? run + 1 : 0;
+    if (run === 2) out.push(`the sound drops to near silence at ${i - 1}s`);
+  }
+  let rise = 6, at = -1;
+  for (let i = 2; i < db.length; i++) if (db[i] - db[i - 2] > rise) { rise = db[i] - db[i - 2]; at = i - 2; }
+  if (at >= 0) out.push(`the music swells ${Math.round(rise)} dB louder at ${at}s`);
+  if (!out.some((f) => f.includes('silence'))) out.push('the sound never drops out (no silent moment)');
+  return `Sound (measured): ${out.join('; ')}.`;
+}
+
+/** What the title model may name for a performance: file name, the brief's tags and notes, lyrics heard, measured sound. */
+function songContext(url: string, cfg: StreamerConfig, lyrics: string, sound: string) {
   const r = cfg.campaign?.rules as { hashtags?: unknown; notes?: unknown } | undefined;
-  return `File: ${basename(url).replace(/\.\w+$/, '')}\nBrief: ${JSON.stringify({ hashtags: r?.hashtags, notes: r?.notes })}\nLyrics heard: ${lyrics}`;
+  return `File: ${basename(url).replace(/\.\w+$/, '')}\nBrief: ${JSON.stringify({ hashtags: r?.hashtags, notes: r?.notes })}\n${sound}\nLyrics heard: ${lyrics}`;
 }
 
 /** Cam box + content crop per clip (cams differ per streamer and per scene), measured on the kept part [start, end]. */
@@ -260,7 +277,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const calm = matchChat(t.words, chatLines).map((c) => ({ ...c, s: Math.max(0, c.s - lead), e: Math.min(c.e, cut) - lead })).filter((c) => c.e > 0.5 && c.s < durationSec); // burst off: only reacted-to cards
 
   const genre = isFootage(cfg) && cfg.genre ? GENRES[cfg.genre] : undefined;
-  const title = look ? (prev?.hook ? { title: prev.title ?? '', hook: prev.hook, style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(song ? songContext(source.url, cfg, transcript) : transcript, cfg.name, pickStyle(styleStats(db)), kind); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
+  const title = look ? (prev?.hook ? { title: prev.title ?? '', hook: prev.hook, style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(song ? songContext(source.url, cfg, transcript, soundFacts((await loudness(src, 1).catch(() => [])).slice(Math.floor(lead), Math.ceil(cut)))) : transcript, cfg.name, pickStyle(styleStats(db)), kind); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
   const sfx = (music?.sfx ?? []).map(([a, b, w]) => [a - lead, b - lead, w] as [number, number, string]).filter(([a]) => a >= 0);
   // A flagged stem ducks the whole window: per-frame stem spans miss frames between runs (moment 965 kept a loud song at 4-6 s).
   const musicRel = (isFootage(cfg) ? [] : [...music?.musicSec ?? [], ...((music?.stemRatio ?? 0) >= MUSIC_WARN ? [[lead, cut] as [number, number]] : [])]).map(([a, b]) => [Math.max(0, a - lead), b - lead] as [number, number]).filter(([, b]) => b > 0);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { songFades, withCard } from './clip-job.ts';
+import { songFades, soundFacts, withCard } from './clip-job.ts';
 
 test('withCard adds a 2.5 s title card, stripped of ASS codes and emoji; none leaves the .ass as is', () => {
   const ass = '[Events]\nDialogue: 0,0:00:00.00,0:00:05.00,Tag,,0,0,0,,x\n';
@@ -12,4 +12,14 @@ test('withCard adds a 2.5 s title card, stripped of ASS codes and emoji; none le
 
 test('songFades fades in 0.3 s and out over the last second', () => {
   assert.equal(songFades(30), 'afade=t=in:d=0.3,afade=t=out:st=29.00:d=1');
+});
+
+test('soundFacts: real near-silence and swells are named; a steady song says it never drops out', () => {
+  const steady = Array(20).fill(-20);
+  assert.equal(soundFacts(steady), 'Sound (measured): the sound never drops out (no silent moment).');
+  const hush = [-20, -20, -20, -20, -40, -42, -41, -20, -12, -12, -20, -20];
+  assert.match(soundFacts(hush), /near silence at 4s/);
+  assert.match(soundFacts(hush), /swells \d+ dB louder at [56]s/);
+  assert.doesNotMatch(soundFacts(hush), /never drops out/);
+  assert.equal(soundFacts([-20, -20]), 'Sound: unknown.');
 });
