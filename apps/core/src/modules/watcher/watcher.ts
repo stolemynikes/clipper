@@ -17,11 +17,18 @@ export function ensureStreamer(db: Db, cfg: StreamerConfig, channelId: string) {
   return db.insert(streamers).values({ name: cfg.name, platform: cfg.platform, channelId, config: cfg as any }).returning().get();
 }
 
-/** Inserts the VOD as a source and queues analysis. Returns false if it was already known. */
+/** Known source that only practice touched (no real vod.analyze job yet), or undefined. */
+function practiceOnly(db: Db, url: string) {
+  return db.$client.prepare(`select s.id from sources s where s.url = ? and not exists
+    (select 1 from jobs j where j.type = 'vod.analyze' and json_extract(j.payload, '$.sourceId') = s.id)`).get(url) as { id: number } | undefined;
+}
+
+/** Inserts the VOD as a source and queues analysis. Returns false if it was already known (and real clips were made or queued). */
 export function addVod(db: Db, vod: Vod, streamerId: number): boolean {
   const row = db.insert(sources)
     .values({ url: vod.url, streamerId, durationSec: parseDuration(vod.duration) })
-    .onConflictDoNothing().returning().get();
+    .onConflictDoNothing().returning().get()
+    ?? practiceOnly(db, vod.url); // practice used this VOD first: still make real clips from it
   if (!row) return false;
   enqueue(db, 'vod.analyze', { sourceId: row.id, vodId: vod.id });
   log.info(`queued ${vod.url} (${vod.user_login}, ${vod.duration})`);

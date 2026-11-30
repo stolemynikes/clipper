@@ -119,9 +119,15 @@ async function youtubeMoments(url: string, durationSec: number, scoring: Scoring
   try { return await footageMoments(audio, durationSec, scoring, limits, kind, dir); } finally { rmSync(audio, { force: true }); }
 }
 
+/** True when the source has moments of the given kind. Practice moments (rendered by practice.render) never count as real ones. */
+export function analyzedAs(db: Db, sourceId: number, practice: boolean): boolean {
+  return !!db.$client.prepare(`select 1 from moments m where m.source_id = ? and ${practice ? '' : 'not '}exists
+    (select 1 from jobs j where j.type = 'practice.render' and json_extract(j.payload, '$.momentId') = m.id)`).get(sourceId);
+}
+
 export async function analyzeVod(db: Db, { sourceId, vodId, practice }: { sourceId: number; vodId: string; practice?: boolean }) {
   const { source, cfg } = sourceContext(db, sourceId);
-  if (db.select().from(moments).where(eq(moments.sourceId, sourceId)).get()) return log.info(`source ${sourceId} already analyzed`);
+  if (analyzedAs(db, sourceId, !!practice)) return log.info(`source ${sourceId} already analyzed`);
   const settings = loadSettings();
   const dir = join(paths.dataDir, 'work', String(sourceId));
   mkdirSync(dir, { recursive: true });
