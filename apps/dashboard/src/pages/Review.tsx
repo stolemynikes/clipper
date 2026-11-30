@@ -27,10 +27,13 @@ export function Review({ focus }: { focus?: number }) {
   const qc = useQueryClient(), toast = useToast();
   const [busy, setBusy] = useState(false), [gone, setGone] = useState<number[]>([]);
   const [only, setOnly] = useState<string | null>(null);
+  // Later and tapping Up next only reorder this page; the clip stays pending_review and a reload shows the normal order
+  const [later, setLater] = useState<number[]>([]), [first, setFirst] = useState<number | null>(null);
   const left = (data ?? []).filter((c) => !gone.includes(c.id));
   const counts = Object.entries(left.reduce<Record<string, number>>((m, c) => ({ ...m, [c.streamer]: (m[c.streamer] ?? 0) + 1 }), {}));
   const pick = only && counts.some(([n]) => n === only) ? only : null; // campaign done: back to all
-  const list = left.filter((c) => !pick || c.streamer === pick).sort((a, b) => Number(b.id === focus) - Number(a.id === focus));
+  const rank = (id: number) => id === first ? 0 : later.includes(id) ? 3 + later.indexOf(id) : id === focus ? 1 : 2;
+  const list = left.filter((c) => !pick || c.streamer === pick).sort((a, b) => rank(a.id) - rank(b.id));
   const c = list[0];
   const chips = counts.length > 1 && (
     <div className="segs self-start flex-wrap" role="group" aria-label="Campaign">
@@ -60,15 +63,22 @@ export function Review({ focus }: { focus?: number }) {
     finally { setBusy(false); }
   }, [c, busy, qc, toast]);
 
+  const defer = useCallback(() => {
+    if (!c || list.length < 2) return;
+    setFirst(null);
+    setLater((l) => [...l.filter((x) => x !== c.id), c.id]);
+  }, [c, list.length]);
+
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'k' || e.key === 'K') decide(true);
       if (e.key === 's' || e.key === 'S') decide(false);
+      if (e.key === 'l' || e.key === 'L') defer();
     };
     addEventListener('keydown', f);
     return () => removeEventListener('keydown', f);
-  }, [decide]);
+  }, [decide, defer]);
 
   if (error) return <Page title="Review"><div className="card"><Empty icon="alert" title="Can't load clips" text="The worker on the PC seems to be off." /></div></Page>;
   if (isLoading) return <Page title="Review"><div className="flex gap-6"><Skeleton className="w-[396px] h-[704px] max-h-[70vh]" /><Skeleton className="flex-1 h-96" /></div></Page>;
@@ -97,9 +107,9 @@ export function Review({ focus }: { focus?: number }) {
             </div>
           ) : null}
           {list.length > 1 ? (
-            <div className="hidden md:flex flex-col gap-2 min-h-0">
+            <div className="flex flex-col gap-2 min-h-0">
               <span className="kicker">Up next · {list.length - 1}</span>
-              <div className="scroll flex flex-col gap-1">{list.slice(1, 6).map((n) => <div key={n.id} className="flex justify-between text-sm text-m h-8 items-center"><span className="truncate">{n.streamer} · {n.title ?? 'Untitled'}</span><span className="text-f num">{n.seconds}s</span></div>)}</div>
+              <div className="scroll flex flex-col gap-1">{list.slice(1, 6).map((n) => <button key={n.id} onClick={() => setFirst(n.id)} className="flex justify-between gap-3 text-sm text-m min-h-11 md:min-h-8 items-center text-left bg-transparent border-0 p-0 cursor-pointer hover:text-t transition-colors"><span className="truncate">{n.streamer} · {n.title ?? 'Untitled'}</span><span className="text-f num shrink-0">{n.seconds}s</span></button>)}</div>
             </div>
           ) : null}
         </div>
@@ -119,8 +129,9 @@ export function Review({ focus }: { focus?: number }) {
               <span className="text-[13px] text-f">Each gets its own title and caption.</span>
             </section>
           </div>
-          <div className="grid grid-cols-2 gap-3 mt-auto fixed bottom-20 inset-x-0 z-30 px-4 py-3 bg-bg/95 backdrop-blur border-t-1 border-line md:static md:p-0 md:bg-transparent md:backdrop-blur-none md:border-0">
+          <div className="grid grid-cols-[1fr_auto_1fr] gap-3 mt-auto fixed bottom-20 inset-x-0 z-30 px-4 py-3 bg-bg/95 backdrop-blur border-t-1 border-line md:static md:p-0 md:bg-transparent md:backdrop-blur-none md:border-0">
             <button className="btn big" disabled={busy || c.swapping} onClick={() => decide(false)}><Icon name="x" />Skip <span className="kbd hidden md:inline">S</span></button>
+            <button className="btn big" disabled={busy || list.length < 2} onClick={defer} aria-label="Later: review this clip at the end"><Icon name="clock" /><span className="hidden md:inline">Later</span> <span className="kbd hidden md:inline">L</span></button>
             <button className="btn btn-1 big" disabled={busy || c.swapping} onClick={() => decide(true)}><Icon name="check" />Keep and post <span className="kbd hidden md:inline">K</span></button>
           </div>
         </div>
