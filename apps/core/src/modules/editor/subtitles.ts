@@ -132,8 +132,8 @@ export function buildAss(o: AssOptions): string {
   if (o.tag) ev(0, o.durationSec, 'Tag', `{\\an5\\pos(540,${o.tagY ?? 1560})}${clean(o.tag).toLowerCase()}`);
   // Hook: black on yellow card, below the top UI safe zone, short pop-in (micro-animation).
   if (o.hook?.trim()) ev(0, o.durationSec, 'Hook', `{\\pos(540,${o.hookY ?? 470})\\fad(0,200)}${o.hookKey ? hookKeyword(o.hook) : hookText(o.hook)}`);
-  // #ad top center for the first seconds (CR FTC 4.3: at the start, clearly visible), under the app's top tabs.
-  if (o.disclosure) ev(0, o.disclosureSec ?? 3, 'Disclosure', `{\\an8\\pos(540,170)}${clean(o.disclosure)}`);
+  // #ad bottom left for the first seconds (CR FTC 4.3: at the start, clearly visible), just above the apps' username/caption band.
+  if (o.disclosure) ev(0, o.disclosureSec ?? 3, 'Disclosure', `{\\an1\\pos(60,1430)}${clean(o.disclosure)}`);
 
   return `[Script Info]
 ScriptType: v4.00+
