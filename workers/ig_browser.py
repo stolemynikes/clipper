@@ -1,8 +1,7 @@
 """Instagram Reel upload through instagram.com in the account's own Chrome profile (data/accounts/<id>-chrome).
 
 The owner logs in once with the dashboard's "Log in" button; the bot never types passwords or 2FA codes.
-The web uploader has no "Paid partnership" label: Snip puts #ad in the caption and the owner adds the label in the
-phone app afterwards (Reel > ... > Edit > Add paid partnership label). The CR submit waits for that.
+The web uploader has no "Paid partnership" label; the owner chose not to add it (2026-11-30). #ad stays in video and caption.
 Usage: ig_browser.py upload <accountId> <job.json> [--dry]
        job: {"file", "caption"}; --dry fills the form, then discards it (never shares)
 Output is one JSON object on stdout: {"shortcode", "url"} (dry: {"dry", "caption", "shareReady"}).

@@ -301,11 +301,9 @@ export async function publishClip(db: Db, { clipId, accountId }: { clipId: numbe
     db.delete(posts).where(eq(posts.id, postId)).run(); // clean failure: nothing went up, so the retry may post again
     throw e;
   }
-  // The web uploader has no paid-partnership label (CR FTC Terms want it): hold the submit until the owner adds it in the app.
-  const label = ig && paid && r.url;
-  db.update(posts).set({ url: r.url, externalId: label ? `${LABEL_PENDING}${r.externalId}` : ig ? null : r.externalId }).where(eq(posts.id, postId)).run();
-  if (label) bark(`Add the label · Instagram`, 'Open the Reel in the Instagram app: ⋯ > Edit > Add paid partnership label > Done. Then tap "Label added" on Ready to post, within 30 minutes.', { url: r.url!, level: 'timeSensitive' }).catch(() => {});
-  else if (r.url) enqueue(db, 'post.submit', { postId });
+  // Owner 2026-11-30: no Instagram paid-partnership label (the web uploader has none); #ad in video and caption stays.
+  db.update(posts).set({ url: r.url, externalId: ig ? null : r.externalId }).where(eq(posts.id, postId)).run();
+  if (r.url) enqueue(db, 'post.submit', { postId });
   // TikTok gives the link only after processing; check early so the campaign submit stays inside its 30-minute window.
   else for (const min of [3, 10, 20]) enqueue(db, 'post.track', {}, { runAt: new Date(now.getTime() + min * 60_000) });
   db.update(clips).set({ status: 'posted' }).where(eq(clips.id, clipId)).run();
