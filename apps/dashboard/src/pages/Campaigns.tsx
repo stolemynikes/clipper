@@ -5,7 +5,7 @@ import { ReadyList, waiting } from './Ready.tsx';
 import { Counter, Empty, Icon, Page, Skeleton, Stat, useMore, useToast } from '../ui.tsx';
 
 const FILTERS: [string, (c: Campaign) => boolean][] = [['All', () => true], ['Running', (c) => c.on], ['Can join', (c) => c.open && !c.on], ['Ended', (c) => !c.open]];
-const tone = (c: Campaign) => !c.open || c.closed ? 'var(--color-f)' : /making/i.test(c.status) ? 'var(--color-up)' : c.on ? 'var(--color-a)' : 'var(--color-warn)';
+const tone = (c: Campaign) => !c.open || c.closed ? 'var(--color-f)' : /^(making clips|on)$/i.test(c.status) ? 'var(--color-up)' : c.on ? 'var(--color-a)' : 'var(--color-warn)';
 const ends = (c: Campaign) => !c.open ? 'Ended' : c.daysLeft === 1 ? 'Last day' : `${c.daysLeft} days`;
 const pay = (c: Campaign) => c.pool ? `${money(c.pool)} pool` : c.ratePer1k ? `${money(c.ratePer1k)} per 1K` : '—';
 const GENRE = { podcast: 'Podcast: cropped to the speaker, bold captions', music: 'Music: whole frame, no captions, song stays on', show: 'Show: whole frame on a blurred background, clean captions', product: 'Product: whole frame, clean captions' } as const;
@@ -50,7 +50,7 @@ export function Campaigns() {
                   <td className="hidden md:table-cell w-[160px]"><div className="flex flex-col gap-1.5"><span className={`text-[13px] num whitespace-nowrap ${c.open && c.daysLeft <= 2 ? 'text-warn' : 'text-m'}`}>{ends(c)}</span>
                     {/* shortcut: no start date stored, bar assumes a 30-day campaign */}
                     <div className="bar"><i style={{ width: `${c.open ? Math.min(100, (c.daysLeft / 30) * 100) : 0}%`, background: c.daysLeft <= 2 ? 'var(--color-warn)' : undefined }} /></div></div></td>
-                  <td><span className="pill"><span className="dot" style={{ background: tone(c) }} />{c.closed ? 'Submissions closed' : c.status}</span></td>
+                  <td><div className="flex flex-col items-start gap-1"><span className="pill"><span className="dot" style={{ background: tone(c) }} />{c.closed ? 'Submissions closed' : c.status}</span>{!c.closed && c.hint ? <span className="text-f text-[13px] whitespace-nowrap">{c.hint}</span> : null}</div></td>
                   <td className="r text-f w-8"><Icon name="next" size={16} /></td>
                 </tr>))}
               </tbody>
@@ -88,7 +88,7 @@ export function CampaignPage({ name }: { name: string }) {
   const share = c.pool && c.earned ? `${((c.earned / c.pool) * 100).toFixed(1)}% of the pool` : undefined;
 
   return (
-    <Page back={back} kicker={`${c.closed ? 'Submissions closed' : c.status} · ${ends(c)}${c.open ? ' left' : ''}`} title={c.name}
+    <Page back={back} kicker={`${c.closed ? 'Submissions closed' : c.status}${!c.closed && c.hint ? ` · ${c.hint.toLowerCase()}` : ''} · ${ends(c)}${c.open ? ' left' : ''}`} title={c.name}
       right={<div className="flex gap-3">
         {c.url ? <a className="btn" href={c.url} target="_blank" rel="noreferrer"><Icon name="link" size={16} />Open brief</a> : null}
         {c.open && c.on && studying ? <button className="btn btn-1" disabled={busy || !studied} title={studied ? undefined : 'Wait until the study is done'} onClick={() => act('clips')}>Make clips</button> : null}

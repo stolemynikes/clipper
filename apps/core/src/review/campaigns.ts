@@ -214,12 +214,12 @@ export function updateCampaign(name: string, patch: Record<string, unknown>) {
   writeFileSync(file(), doc.toString());
 }
 
-export function campaignStatus(s: StreamerConfig, p: Progress | null): { label: string; cls: string } {
+export function campaignStatus(s: StreamerConfig, p: Progress | null, busy = false): { label: string; cls: string; hint?: string } {
   if (!campaignOpen(s.campaign!)) return { label: 'Ended', cls: '' };
   if (s.enabled !== true) return { label: 'Off', cls: '' };
   if (s.stage === 'study') return p?.finished ? { label: 'Study done', cls: 'on' } : p?.error ? { label: 'Study failed', cls: 'warn' } : { label: 'Studying', cls: 'warn' };
   if (isPaused()) return { label: 'Paused', cls: 'warn' }; // whole pipeline off: data/paused
-  return { label: 'Making clips', cls: 'on' };
+  return busy ? { label: 'Making clips', cls: 'on' } : { label: 'On', cls: 'on', hint: 'Clips new streams by itself' };
 }
 
 function card(s: StreamerConfig, earned: { views: number; earned: number }) {

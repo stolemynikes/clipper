@@ -49,14 +49,24 @@ function learning(db: Db) {
 /** Days left including the end date itself (campaignOpen treats endsAt as valid through that day). */
 export const daysLeft = (endsAt: string, now = Date.now()) => Math.max(0, Math.ceil((new Date(endsAt).getTime() + DAY - now) / DAY));
 
-function campaignRow(s: StreamerConfig, posts: Post[]) {
-  const c = s.campaign!, p = readProgress(s.name), mine = posts.filter((x) => x.streamer === s.name);
+/** Streamers with clip work queued or running right now (VOD analysis, renders, layout swaps). */
+function clipping(db: Db): Set<string> {
+  const rows = db.$client.prepare(`select distinct st.name from jobs j
+    left join moments m on m.id = json_extract(j.payload, '$.momentId')
+    join sources so on so.id = coalesce(json_extract(j.payload, '$.sourceId'), m.source_id)
+    join streamers st on st.id = so.streamer_id
+    where j.status in ('queued', 'running') and j.type in ('vod.analyze', 'clip.render', 'clip.look')`).all() as { name: string }[];
+  return new Set(rows.map((r) => r.name));
+}
+
+function campaignRow(s: StreamerConfig, posts: Post[], busy = new Set<string>()) {
+  const c = s.campaign!, p = readProgress(s.name), st = campaignStatus(s, p, busy.has(s.name)), mine = posts.filter((x) => x.streamer === s.name);
   const views = mine.reduce((t, x) => t + (x.views ?? 0), 0);
   const earned = mine.reduce((t, x) => t + earn(x.views ?? 0, c.ratePer1k, c.maxPerClip), 0);
   const { facts, warnings } = campaignNotes(c), cr = c.platform === 'content_rewards' ? crState(c.url, [s.name, s.channel]) : null;
   return {
     closed: Boolean(cr?.closed), budget: cr?.budget || null, left: cr?.budget ? cr.left : null,
-    name: s.name, tag: s.tag, site: c.platform, status: campaignStatus(s, p).label, open: campaignOpen(c), on: s.enabled === true && campaignOpen(c), stage: s.stage ?? 'clips', genre: s.genre ?? null,
+    name: s.name, tag: s.tag, site: c.platform, status: st.label, hint: st.hint ?? null, open: campaignOpen(c), on: s.enabled === true && campaignOpen(c), stage: s.stage ?? 'clips', genre: s.genre ?? null,
     endsAt: c.endsAt, daysLeft: daysLeft(c.endsAt), ratePer1k: c.ratePer1k, maxPerClip: c.maxPerClip, pool: c.pool ?? null, url: c.url ?? null,
     platforms: (Array.isArray(c.rules?.platforms) ? c.rules.platforms : []).map(String), views, earned, posts: mine.length,
     perClip: expectedPerClip(c, p?.medianShortViews), study: p ? { done: p.done, total: p.total, finished: Boolean(p.finished), error: p.error ?? null } : null,
@@ -81,7 +91,7 @@ function timeline(db: Db, posts: Post[]) {
 const sum = (rows: { status: string; n: number }[], ...want: string[]) => rows.filter((r) => want.includes(r.status)).reduce((a, r) => a + r.n, 0);
 
 function overview(db: Db) {
-  const st = status(db), posts = allPosts(db), camps = allStreamers().filter((s) => s.campaign).map((s) => campaignRow(s, posts));
+  const st = status(db), posts = allPosts(db), busy = clipping(db), camps = allStreamers().filter((s) => s.campaign).map((s) => campaignRow(s, posts, busy));
   const now = Date.now(), week = now - 7 * DAY, at = timeline(db, posts), wk = at(week), wk2 = at(now - 14 * DAY);
   const end = new Date(); end.setHours(24, 0, 0, 0); // end of today
   const earnedSeries = Array.from({ length: 30 }, (_, i) => at(end.getTime() - (29 - i) * DAY).earned);
@@ -123,7 +133,7 @@ function detail(db: Db, name: string) {
   if (!s) return null;
   const posts = allPosts(db), c = s.campaign!;
   return {
-    ...campaignRow(s, posts),
+    ...campaignRow(s, posts, clipping(db)),
     hashtags: (Array.isArray(c.rules?.hashtags) ? c.rules.hashtags : []).map(String), disclosure: c.disclosure !== false,
     clips: posts.filter((p) => p.streamer === name).map((p) => ({ id: p.id, clip: p.clip, title: p.title, platform: LABEL[p.platform as keyof typeof LABEL] ?? p.platform,
       url: p.url, postedAt: p.postedAt, submitted: Boolean(p.submitted), views: p.views ?? 0, earned: earn(p.views ?? 0, c.ratePer1k, c.maxPerClip) })),
@@ -134,7 +144,7 @@ type Payout = { id: number; campaign: string; amount: number; status: 'pending' 
 
 /** Estimated earnings per campaign from views, next to what campaigns really paid (payouts table). */
 export function earnings(db: Db) {
-  const posts = allPosts(db), camps = allStreamers().filter((s) => s.campaign).map((s) => campaignRow(s, posts));
+  const posts = allPosts(db), busy = clipping(db), camps = allStreamers().filter((s) => s.campaign).map((s) => campaignRow(s, posts, busy));
   const payouts = db.$client.prepare('select id, campaign, amount, status, note, paid_at paidAt, created_at at from payouts order by created_at desc').all() as Payout[];
   const total = (st: string) => payouts.filter((p) => p.status === st).reduce((t, p) => t + p.amount, 0);
   return {
@@ -247,7 +257,10 @@ export function apiRoute(db: Db, req: IncomingMessage, res: ServerResponse, url:
   if (req.method !== 'GET') return false;
   if (url.pathname === '/api/overview') return json(res, overview(db)), true;
   if (url.pathname === '/api/review') return json(res, review(db)), true;
-  if (url.pathname === '/api/campaigns') return json(res, allStreamers().filter((s) => s.campaign).map((s) => campaignRow(s, allPosts(db)))), true;
+  if (url.pathname === '/api/campaigns') {
+    const posts = allPosts(db), busy = clipping(db);
+    return json(res, allStreamers().filter((s) => s.campaign).map((s) => campaignRow(s, posts, busy))), true;
+  }
   if (url.pathname === '/api/discover') return json(res, discover(db)), true;
   if (url.pathname === '/api/earnings') return json(res, earnings(db)), true;
   if (url.pathname === '/api/history') return json(res, history(db)), true;
