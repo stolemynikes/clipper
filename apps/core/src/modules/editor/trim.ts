@@ -24,6 +24,7 @@ export function trimWindow(o: TrimInput): { start: number; end: number } {
   const { words: ws, durationSec: dur } = o;
   const maxLen = Math.min(o.maxSec, o.targetSec[1]);
   let end = Math.min(dur, o.peakRel + o.windowSec + o.tailSec);
+  const base = end; // the sentence run-on below may pass the target length; it must not push the start past the reaction (owner 2026-11-30)
   // Run on to the end of the sentence being said at `end`.
   const i = ws.findIndex((w) => w.e >= end);
   if (i >= 0 && ws[i].s < end + 0.3) {
@@ -33,7 +34,7 @@ export function trimWindow(o: TrimInput): { start: number; end: number } {
   }
   end = Math.min(dur, end);
 
-  const lo = Math.max(0, end - maxLen), hi = Math.max(lo, end - o.targetSec[0]);
+  const lo = Math.max(0, base - maxLen, end - o.maxSec), hi = Math.max(lo, end - o.targetSec[0]);
   const ideal = Math.min(hi, Math.max(lo, o.peakRel - (o.leadSec ?? LEAD_SEC)));
   // Sentence starts: first word, or a word after a full stop or a pause.
   const starts = ws.filter((w, k) => k === 0 || ends(ws[k - 1]) || w.s - ws[k - 1].e > GAP).map((w) => Math.max(0, w.s - 0.3))

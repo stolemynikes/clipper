@@ -46,3 +46,11 @@ test('leadSec moves the start: shorter or longer build-up before the peak', () =
   assert.deepEqual(trimWindow({ ...base, words: [], leadSec: 6 }), { start: 40, end: 60 }); // 41 wanted, min length 20 s wins
   assert.deepEqual(trimWindow({ ...base, words: [], leadSec: 18 }), { start: 29, end: 60 });
 });
+
+test('the sentence run-on past the target length keeps the start at the reaction', () => {
+  const w = (t: string, s: number) => ({ w: t, s, e: s + 0.3 });
+  const words = [w('Oh', 47.1), w('my', 47.5), w('god', 47.9), w('gifted', 60), w('five', 60.4), w('subs', 70.5), w('gifted,', 72), w('bro', 72.4), w('Thank', 72.8), w('you.', 73.2)];
+  const r = trimWindow({ ...base, durationSec: 76, peakRel: 47, tailSec: 20, targetSec: [12, 26], words });
+  assert.equal(r.end, 73.8);
+  assert.ok(Math.abs(r.start - 46.8) < 1e-9, `start ${r.start}`);
+});
