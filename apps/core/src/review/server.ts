@@ -145,7 +145,7 @@ function route(db: Db, req: IncomingMessage, res: ServerResponse) {
   const lk = /^\/clip\/(\d+)\/look\/(zoom|whole)$/.exec(url.pathname);
   if (lk) return res.writeHead(swapLook(db, Number(lk[1]), lk[2] as Look) ? 204 : 409).end();
   // Discover tab: scan CR and join run as jobs (Chrome clicks take minutes); the page polls /api/discover.
-  if (url.pathname === '/discover/scan') { enqueue(db, 'campaign.discover', {}, { maxAttempts: 2 }) // CR's sidebar sometimes isn't clickable yet; one retry after 30 s instead of an alert; return res.writeHead(204).end(); }
+  if (url.pathname === '/discover/scan') { enqueue(db, 'campaign.discover', {}, { maxAttempts: 2 }); return res.writeHead(204).end(); } // CR's sidebar is sometimes not clickable yet: one retry after 30 s instead of an alert
   const dj = /^\/discover\/([0-9a-f-]{36})\/join$/.exec(url.pathname);
   if (dj) { enqueue(db, 'campaign.join', { id: dj[1] }, { maxAttempts: 1 }); return res.writeHead(204).end(); }
   if (url.pathname === '/pause' || url.pathname === '/resume') { setPaused(url.pathname === '/pause'); return res.writeHead(204).end(); }
