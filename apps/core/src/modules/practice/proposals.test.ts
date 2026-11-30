@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aaBias, kindFor, type Pair, type Proposal, score, tweaks } from './proposals.ts';
+import { aaBias, kindFor, type Pair, type Proposal, score, supersede, tweaks } from './proposals.ts';
 
 const pairs = (n: number, pick: Pair['pick']): Pair[] => Array.from({ length: n }, (_, i) => ({ clipId: i, newFirst: i % 2 === 0, pick, why: '', at: 0 }));
 const prop = (id: string, change: Proposal['change'], status: Proposal['status'], decided?: number): Proposal =>
@@ -43,4 +43,12 @@ test('proposals count only for their own kind of clip; no kind = gaming', () => 
 
 test('an approved proposal switched off is not used', () => {
   assert.deepEqual(tweaks([{ ...prop('a', { wordsPerChunk: 4 }, 'approved', 1), off: true }, prop('b', { captionShift: 150 }, 'approved', 2)]), { captionShift: 150 });
+});
+
+test('a newer study run replaces its older undecided proposal, keeps decided ones', () => {
+  const u = (id: string, status: Proposal['status'] = 'ready') => ({ ...prop(id, {}, status), untested: true });
+  const ps = [u('titles-2026-11-25', 'approved'), u('titles-2026-11-28'), u('hashtags-2026-11-28'), u('sound-duck-0.3')];
+  assert.equal(supersede(ps, 'titles-2026-11-29'), true);
+  assert.deepEqual(ps.map((p) => p.id), ['titles-2026-11-25', 'hashtags-2026-11-28', 'sound-duck-0.3']);
+  assert.equal(supersede([u('titles-2026-11-30')], 'titles-2026-11-29'), false); // older run never beats a newer one
 });

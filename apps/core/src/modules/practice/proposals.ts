@@ -174,9 +174,21 @@ export function seedStudy(study: { at: string | null; titles: string[]; hashtags
 }
 
 /** Untested proposal from a study or the learner; waits for the owner ("ready"). Same id twice is ignored. */
+const studyKind = (id: string) => id.replace(/-\d{4}-\d{2}-\d{2}$/, '');
+/** A newer study run replaces its older undecided proposal of the same kind ("titles-2026-11-28" -> "titles-2026-11-29"), in place.
+ * Approved and rejected ones stay. False when a newer one of that kind is already there. */
+export function supersede(ps: Proposal[], id: string): boolean {
+  const kind = studyKind(id);
+  if (kind === id) return true;
+  if (ps.some((x) => studyKind(x.id) === kind && x.id > id)) return false;
+  for (let i = ps.length - 1; i >= 0; i--) if (ps[i].untested && ps[i].status === 'ready' && studyKind(ps[i].id) === kind) ps.splice(i, 1);
+  return true;
+}
+
 export function addProposal(p: Pick<Proposal, 'id' | 'title' | 'why' | 'change' | 'evidence'>) {
   const ps = proposals();
   if (ps.some((x) => x.id === p.id)) return false;
+  if (!supersede(ps, p.id)) return false;
   ps.push({ ...p, untested: true, status: 'ready', created: Date.now(), pairs: [], aa: [], frames: [] });
   saveProposals(ps);
   return true;
