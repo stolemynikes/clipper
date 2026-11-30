@@ -30,7 +30,7 @@ export function stopWhisper(): void {
 }
 
 /** Requests run one at a time over the same process. */
-export function transcribe(req: { input: string; model: string; language: string | null }): Promise<Transcript> {
+export function transcribe(req: { input: string; model: string; language: string | null; hotwords?: string }): Promise<Transcript> {
   const run = chain.then(async () => {
     clearTimeout(idle);
     const s = (server ??= start());

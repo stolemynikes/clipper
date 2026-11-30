@@ -12,7 +12,7 @@ import { enqueue } from '../../queue/queue.ts';
 import { sourceContext } from '../vod-clipper/analyze.ts';
 import { loudness } from '../watcher/footage.ts';
 import { burstChat, type ChatLine, matchChat } from './chat-overlay.ts';
-import { trimWindow } from './trim.ts';
+import { RUN_ON_SEC, trimWindow } from './trim.ts';
 import { CHAT_BOX, CHAT_LAG, renderTwitchChat, vodIdOf } from './twitch-chat.ts';
 import { checkClip, isSteadyMusic, MUSIC_WARN, needsDisclosure, type Music } from '../compliance/compliance.ts';
 import { findDuplicate } from '../compliance/duplicate.ts';
@@ -180,10 +180,11 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   // Only the moment itself is downloaded, never the whole VOD.
   const src = join(dir, 'src.mp4'); // already there for a re-test or a study clip
   const had = existsSync(src);
-  if (!existsSync(src) || statSync(src).size === 0) await downloadSection(source.url, moment.startSec, moment.endSec, src);
+  const srcEnd = moment.endSec + RUN_ON_SEC; // a few seconds extra so the last sentence can finish (owner 2026-11-30: clip ended on "BROCK WITH THE...")
+  if (!existsSync(src) || statSync(src).size === 0) await downloadSection(source.url, moment.startSec, srcEnd, src);
 
   // a broken download fails here every retry; dropping it makes the next attempt download it again
-  const t = await transcribe({ input: src, model: hw?.whisperModelVod ?? 'medium', language: null }).catch((e) => { rmSync(src, { force: true }); throw e; });
+  const t = await transcribe({ input: src, model: hw?.whisperModelVod ?? 'medium', language: null, hotwords: kindFor(cfg) === 'music' ? cfg.name : `${cfg.name} Twitch subs gifted chat` }).catch((e) => { rmSync(src, { force: true }); throw e; });
   const { peakDb } = t;
   // Keep only build-up + peak + reaction: start on a sentence, end after the reaction sentence.
   const sc = settings.scoring;
@@ -193,7 +194,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const kind = kindFor(cfg), song = kind === 'music', noCuts = song ? { jumpCut: false, pauseCut: false, coldOpen: false, hookTitle: false } : {};
   const live = { ...withLook(tweaks(undefined, kind), cfg.name, look ?? (prev ? undefined : defaultLook(db, source.streamerId))), ...noCuts }; // only owner-approved proposals change live clips (practice-plan: freeze the automatic tweaks)
   const target = settings.clip.targetSec ?? [settings.clip.minSec, maxSec];
-  const trimFor = (ch: Change) => trimWindow({ words: t.words, durationSec: moment.endSec - moment.startSec, peakRel, windowSec: sc.windowSec,
+  const trimFor = (ch: Change) => trimWindow({ words: t.words, durationSec: srcEnd - moment.startSec, peakRel, windowSec: sc.windowSec,
     tailSec: sc.tailSec ?? 0, targetSec: [target[0], Math.max(target[0], ch.maxLen ?? target[1])], minSec: settings.clip.minSec, maxSec, leadSec: ch.leadSec, deadAirSec: ch.deadAirSec });
   const { start: lead, end: cut } = song ? { start: 0, end: Math.min(moment.endSec - moment.startSec, maxSec) } : trimFor(live); // song: the moment already starts on a section; sentence trims would cut mid-line
   const words = t.words.filter((w) => w.s >= lead && w.s < cut).map((w) => ({ ...w, s: w.s - lead, e: Math.min(w.e, cut) - lead }));

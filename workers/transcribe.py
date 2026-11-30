@@ -53,11 +53,14 @@ def load_audio(path: str) -> np.ndarray:
 _models: dict = {}
 
 
-def transcribe(audio: np.ndarray, model_name: str, language, device: str, compute: str) -> dict:
+MIN_P = 0.15  # Whisper's own word confidence: below this the word is mostly a mishearing (speech over a TTS alert), so no caption beats a wrong one
+
+
+def transcribe(audio: np.ndarray, model_name: str, language, device: str, compute: str, hotwords=None) -> dict:
     key = (model_name, device)
     if key not in _models:
         _models[key] = WhisperModel(model_name, device=device, compute_type=compute)
-    segments, info = _models[key].transcribe(audio, language=language, word_timestamps=True, vad_filter=True)
+    segments, info = _models[key].transcribe(audio, language=language, word_timestamps=True, vad_filter=True, hotwords=hotwords)
     # segments is lazy: CUDA errors surface here, inside the caller's try
     return {"language": info.language, "words": join_words(w for seg in segments for w in seg_words(seg.words, seg.text, seg.start, seg.end))}
 
@@ -66,7 +69,7 @@ def seg_words(words, text, start, end):
     """Word timings of a segment. A segment whose alignment failed has text but no words:
     spread its words over the segment's own start-end by length, so its captions still show."""
     if words:
-        return [(w.word, w.start, w.end) for w in words]
+        return [(w.word, w.start, w.end) for w in words if w.probability is None or w.probability >= MIN_P]
     parts = [" " + t for t in text.split()]
     total = sum(len(p) for p in parts)
     out, t = [], start
@@ -93,14 +96,14 @@ def join_words(raw):
 
 def handle(args: dict) -> dict:
     audio = load_audio(args["input"])
-    name, lang = args.get("model", "large-v3"), args.get("language")
+    name, lang, hot = args.get("model", "large-v3"), args.get("language"), args.get("hotwords")
     if audio.size < 1600:  # under 0.1 s decoded: VAD crashes on (near-)empty input; peakDb -120 makes the editor skip it as silent
         return {"language": lang, "words": [], "peakDb": -120.0}
     try:
-        result = transcribe(audio, name, lang, "cuda", "float16")
+        result = transcribe(audio, name, lang, "cuda", "float16", hot)
     except Exception as e:  # no usable CUDA libs (cublas/cudnn): slower, but still works
         print(f"cuda failed ({e}), using cpu", file=sys.stderr)
-        result = transcribe(audio, name, lang, "cpu", "int8")
+        result = transcribe(audio, name, lang, "cpu", "int8", hot)
     peak = float(np.abs(audio).max()) if audio.size else 0.0
     result["peakDb"] = round(20 * np.log10(peak), 1) if peak > 0 else -120.0  # silent clip (mic off) check
     return result
@@ -125,6 +128,10 @@ def _selftest():
     w = seg_words(None, " hoi daar", 1.0, 2.0)
     assert [x[0] for x in w] == [" hoi", " daar"] and w[0][1] == 1.0 and abs(w[-1][2] - 2.0) < 1e-9, w
     assert seg_words(None, "  ", 0, 1) == []
+    W = type("W", (), {})
+    def word(t, p):
+        x = W(); x.word, x.start, x.end, x.probability = t, 0.0, 1.0, p; return x
+    assert [x[0] for x in seg_words([word(" has", 0.04), word(" gifted", 0.99)], "", 0, 1)] == [" gifted"]
 
 
 if __name__ == "__main__":
