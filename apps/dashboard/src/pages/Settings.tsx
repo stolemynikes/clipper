@@ -27,7 +27,7 @@ function Setting({ f }: { f: SettingField }) {
     if (v === String(f.value)) return;
     setBusy(true);
     try { await post(`/settings?key=${encodeURIComponent(f.key)}&value=${encodeURIComponent(v)}`); toast({ text: `${f.label}: saved`, tone: 'up' }); }
-    catch (e) { setText(String(f.value ?? '')); toast({ text: `${f.label}: ${(e as Error).message}`, tone: 'info' }); }
+    catch (e) { setText(String(f.value ?? '')); toast({ text: `${f.label}: ${(e as Error).message}`, tone: 'down' }); }
     finally { await qc.invalidateQueries({ queryKey: ['settings'] }); await qc.invalidateQueries({ queryKey: ['accounts'] }); setBusy(false); }
   };
   const head = <div className="flex flex-col gap-1 min-w-0"><label id={id} htmlFor={f.type === 'number' ? `${id}-in` : undefined} className="font-semibold">{f.label}</label><span className="text-sm text-m">{f.help}</span></div>;
@@ -74,7 +74,7 @@ export function Settings() {
   const flip = async (r: Row) => {
     setBusy(r.key);
     try { await post(r.path(!r.on)); toast({ text: r.done(!r.on), tone: r.on ? 'down' : 'up' }); await qc.invalidateQueries({ queryKey: ['overview'] }); }
-    catch { toast({ text: 'That did not work. Try again.', tone: 'info' }); }
+    catch { toast({ text: 'That did not work. Try again.', tone: 'down' }); }
     finally { setBusy(''); }
   };
   const sw = (r: Row) => (

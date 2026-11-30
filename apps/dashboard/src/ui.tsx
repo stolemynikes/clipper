@@ -61,24 +61,28 @@ export function Counter({ value, format }: { value: number; format: (n: number) 
 type Toast = { id: number; text: string; tone: 'up' | 'down' | 'info'; undo?: () => void };
 const ToastCtx = createContext<(t: Omit<Toast, 'id'>) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
+// solid tones dark enough for white text (4.5:1)
+const TONE = { down: 'bg-[#DC2626]', up: 'bg-[#15803D]', info: 'bg-[#2563EB]' } as const;
 export function Toasts({ children }: { children: ReactNode }) {
   const [list, setList] = useState<Toast[]>([]);
   const push = useCallback((t: Omit<Toast, 'id'>) => {
     const id = Date.now() + Math.random();
-    setList((l) => [...l.slice(-2), { ...t, id }]);
-    setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), 4000);
+    setList([{ ...t, id }]); // one at a time: quick skips used to stack toasts so one was always on screen
+    setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), t.undo ? 5000 : 2500);
   }, []);
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 items-center pointer-events-none" role="status" aria-live="polite">
+      {/* top on phones: at the bottom it covered the Review Skip/Keep bar */}
+      <div className="fixed top-[max(12px,env(safe-area-inset-top))] md:top-auto md:bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 items-center pointer-events-none" role="status" aria-live="polite">
         <AnimatePresence>
           {list.map((t) => (
-            <motion.div key={t.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
-              className="pointer-events-auto flex items-center gap-3 h-12 pl-4 pr-2 rounded-2xl bg-r border border-line shadow-2xl text-sm font-medium">
-              <Icon name={t.tone === 'down' ? 'x' : t.tone === 'up' ? 'check' : 'alert'} className={t.tone === 'down' ? 'text-down' : t.tone === 'up' ? 'text-up' : 'text-a'} />
+            <motion.div key={t.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8, transition: { duration: 0.15 } }}
+              onClick={() => setList((l) => l.filter((x) => x.id !== t.id))}
+              className={`pointer-events-auto cursor-pointer flex items-center gap-3 min-h-12 py-2 pl-4 pr-2 max-w-[calc(100vw-32px)] rounded-2xl shadow-2xl text-sm font-semibold text-white ${TONE[t.tone]}`}>
+              <Icon name={t.tone === 'down' ? 'x' : t.tone === 'up' ? 'check' : 'alert'} className="shrink-0" />
               {t.text}
-              {t.undo ? <button className="seg text-a" onClick={t.undo}>Undo</button> : <span className="w-2" />}
+              {t.undo ? <button className="seg text-white underline" onClick={t.undo}>Undo</button> : <span className="w-2" />}
             </motion.div>
           ))}
         </AnimatePresence>

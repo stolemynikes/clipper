@@ -82,7 +82,7 @@ export function CampaignPage({ name }: { name: string }) {
       await post(`/campaigns/${c.name}/${what}`);
       toast({ text: { off: `Stopped ${c.name}`, on: studying && !studied ? `Studying ${c.name}'s best clips first` : `Making ${c.name} clips`, clips: `Making ${c.name} clips` }[what], tone: what === 'off' ? 'down' : 'up' });
       qc.invalidateQueries();
-    } catch { toast({ text: 'That did not work. Try again.', tone: 'info' }); }
+    } catch { toast({ text: 'That did not work. Try again.', tone: 'down' }); }
     finally { setBusy(false); }
   };
   const share = c.pool && c.earned ? `${((c.earned / c.pool) * 100).toFixed(1)}% of the pool` : undefined;

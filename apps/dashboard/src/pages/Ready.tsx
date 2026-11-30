@@ -20,7 +20,7 @@ function AccountRow({ clip, a }: { clip: ReadyClip; a: ReadyAccount }) {
       await post(`/ready/${clip.id}/${what}/${a.id}`, what === 'link' ? { url: link } : undefined);
       toast({ text: what === 'post' ? `Posted to ${a.label}` : what === 'label' ? 'Thanks. Snip sends it to the campaign now.' : 'Link saved. Views are tracked from now on.', tone: 'up' });
       setLink(''); await qc.invalidateQueries({ queryKey: ['ready'] });
-    } catch (e) { toast({ text: (e as Error).message, tone: 'info' }); }
+    } catch (e) { toast({ text: (e as Error).message, tone: 'down' }); }
     finally { setBusy(''); }
   };
   const caption = a.platform === 'youtube' ? `${a.text.title}\n\n${a.text.description}` : a.text.title;

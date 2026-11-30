@@ -176,13 +176,13 @@ function AccountCard({ a, data }: { a: Account; data: AccountsData }) {
     if (!sure) return setSure(true);
     setBusy(true);
     try { await post(`/setup/account/${a.id}/delete`); toast({ text: `Removed ${a.name}`, tone: 'down' }); await qc.invalidateQueries({ queryKey: ['accounts'] }); }
-    catch (e) { toast({ text: e instanceof Error && e.message.length > 3 ? e.message : 'That did not work. Try again.', tone: 'info' }); setBusy(false); setSure(false); }
+    catch (e) { toast({ text: e instanceof Error && e.message.length > 3 ? e.message : 'That did not work. Try again.', tone: 'down' }); setBusy(false); setSure(false); }
   };
   const [opening, setOpening] = useState(false);
   const openLogin = async () => {
     setOpening(true);
     try { await post(`/setup/account/${a.id}/browser`); toast({ text: `Chrome is open on the PC. Log in to ${a.name} there.`, tone: 'info' }); }
-    catch (e) { toast({ text: e instanceof Error && e.message.length > 3 ? e.message : 'That did not work. Try again.', tone: 'info' }); }
+    catch (e) { toast({ text: e instanceof Error && e.message.length > 3 ? e.message : 'That did not work. Try again.', tone: 'down' }); }
     setOpening(false);
   };
   const [tone, label] = a.via === 'postpeer' ? ['var(--color-up)', 'Via PostPeer'] : a.via === 'needs_postpeer' && !a.studio ? ['var(--color-warn)', 'Not connected']
@@ -221,7 +221,7 @@ function PasteBack() {
   const send = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true);
     try { await post('/setup/paste', { url: v }); setV(''); toast({ text: 'Account connected', tone: 'up' }); await qc.invalidateQueries({ queryKey: ['accounts'] }); }
-    catch (er) { toast({ text: er instanceof Error && er.message.length > 3 ? er.message : 'That did not work. Try again.', tone: 'info' }); }
+    catch (er) { toast({ text: er instanceof Error && er.message.length > 3 ? er.message : 'That did not work. Try again.', tone: 'down' }); }
     finally { setBusy(false); }
   };
   return (

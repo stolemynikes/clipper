@@ -68,7 +68,7 @@ function Card({ p }: { p: Proposal }) {
     setBusy(true);
     const done = { approve: 'Approved: new clips use this now', reject: 'Rejected', on: 'Switched on: new clips use this again', off: 'Switched off: new clips no longer use this' }[what];
     try { await post(`/proposals/${p.id}/${what}`); toast({ text: done, tone: what === 'approve' || what === 'on' ? 'up' : 'down' }); await qc.invalidateQueries({ queryKey: ['proposals'] }); }
-    catch { toast({ text: 'That did not work. Try again.', tone: 'info' }); }
+    catch { toast({ text: 'That did not work. Try again.', tone: 'down' }); }
     finally { setBusy(false); }
   };
   const open = (p.status === 'testing' || p.status === 'ready') && (p.untested || p.allPairs >= 20); // no choice before the tests are done
@@ -119,7 +119,7 @@ export function Proposals() {
   const general = ps.filter((p) => !only(p).length), names = [...new Set(ps.flatMap(only))].sort();
   const mine = ps.filter((p) => only(p).length && (!who || only(p).includes(who)));
   const grid = (list: Proposal[]) => <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4 content-start">{list.map((p) => <Card key={p.id} p={p} />)}</div>;
-  const copy = async () => { try { await navigator.clipboard.writeText(summary(ps)); toast({ text: 'Summary copied', tone: 'up' }); } catch { toast({ text: 'Copy failed', tone: 'info' }); } };
+  const copy = async () => { try { await navigator.clipboard.writeText(summary(ps)); toast({ text: 'Summary copied', tone: 'up' }); } catch { toast({ text: 'Copy failed', tone: 'down' }); } };
   return (
     <Page kicker="Learned from practice clips at night" title="Proposals" right={ps.length ? <button className="btn" onClick={copy}>Copy summary</button> : undefined}>
       <div className="flex gap-2 mb-4 overflow-x-auto -mx-1 px-1" role="tablist" aria-label="Kind of clip">

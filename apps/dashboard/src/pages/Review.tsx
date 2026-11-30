@@ -44,7 +44,7 @@ export function Review({ focus }: { focus?: number }) {
     try {
       await post(`/clip/${c.id}/look/${look}`);
       toast({ text: `Making it with the ${look === 'whole' ? 'whole screen' : 'zoomed game'}. Takes about a minute.`, tone: 'info' });
-    } catch { toast({ text: 'That did not work. Try again.', tone: 'info' }); }
+    } catch { toast({ text: 'That did not work. Try again.', tone: 'down' }); }
     qc.invalidateQueries({ queryKey: ['review'] });
   };
 
@@ -56,7 +56,7 @@ export function Review({ focus }: { focus?: number }) {
       setGone((g) => [...g, c.id]);
       toast({ text: keep ? `Kept ${c.streamer} clip. It goes out next.` : `Skipped ${c.streamer} clip`, tone: keep ? 'up' : 'down' });
       qc.invalidateQueries({ queryKey: ['overview'] });
-    } catch { toast({ text: 'That did not work. Try again.', tone: 'info' }); }
+    } catch { toast({ text: 'That did not work. Try again.', tone: 'down' }); }
     finally { setBusy(false); }
   }, [c, busy, qc, toast]);
 

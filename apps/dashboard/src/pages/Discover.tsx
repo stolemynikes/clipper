@@ -34,12 +34,12 @@ export function Discover() {
   const scan = async () => {
     setBusy(true);
     try { await post('/discover/scan'); toast({ text: 'Looking through Content Rewards. This takes a few minutes.', tone: 'info' }); await qc.invalidateQueries({ queryKey: ['discover'] }); }
-    catch { toast({ text: 'That did not work. Try again.', tone: 'info' }); }
+    catch { toast({ text: 'That did not work. Try again.', tone: 'down' }); }
     setBusy(false);
   };
   const join = async (c: DiscoverCampaign) => {
     try { await post(`/discover/${c.id}/join`); watching.current.add(c.id); toast({ text: `Joining ${c.name}…`, tone: 'info' }); await qc.invalidateQueries({ queryKey: ['discover'] }); }
-    catch { toast({ text: 'That did not work. Try again.', tone: 'info' }); }
+    catch { toast({ text: 'That did not work. Try again.', tone: 'down' }); }
   };
 
   const scanning = Boolean(data?.scanning || busy);
