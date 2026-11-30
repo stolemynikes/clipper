@@ -23,6 +23,10 @@ function summary(ps: Proposal[]) {
 function Score({ p }: { p: Proposal }) {
   if (p.untested) return (
     <div className="flex flex-col gap-2">
+      <div className="flex items-baseline gap-3">
+        <span className="num text-5xl font-bold leading-none text-f">?</span>
+        <span className="text-lg font-semibold text-warn">Not tested: real views decide</span>
+      </div>
       <p className="text-sm text-m">{p.evidence ?? 'From study, not tested. The judge cannot rate this, so real views after posting will show if it helps.'}</p>
       {p.change.titleExamples?.length ? <ul className="text-sm flex flex-col gap-1 list-disc pl-5">{p.change.titleExamples.map((t) => <li key={t}>{t}</li>)}</ul> : null}
     </div>);
