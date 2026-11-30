@@ -1,0 +1,15 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { songFades, withCard } from './clip-job.ts';
+
+test('withCard adds a 2.5 s title card, stripped of ASS codes and emoji; none leaves the .ass as is', () => {
+  const ass = '[Events]\nDialogue: 0,0:00:00.00,0:00:05.00,Tag,,0,0,0,,x\n';
+  assert.equal(withCard(ass, null), ass);
+  assert.equal(withCard(ass, '  '), ass);
+  const out = withCard(ass, 'Mumford & Sons {x} \\N × Chris Stapleton 🔥', 400);
+  assert.ok(out.endsWith('\nDialogue: 5,0:00:00.00,0:00:02.50,Hook,,0,0,0,,{\\pos(540,400)\\fad(200,400)}Mumford & Sons x N × Chris Stapleton\n'), out);
+});
+
+test('songFades fades in 0.3 s and out over the last second', () => {
+  assert.equal(songFades(30), 'afade=t=in:d=0.3,afade=t=out:st=29.00:d=1');
+});

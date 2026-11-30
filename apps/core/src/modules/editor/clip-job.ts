@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { GENRES, isFootage, loadSettings, type StreamerConfig } from '../../config.ts';
 import type { Db } from '../../db/client.ts';
@@ -31,6 +31,22 @@ const WEBSITE_PENALTY = 0.5;
 const CHAT_HOLD = 10; // s the Twitch chat box stays at least
 const SILENT_DB = -50; // peak below this = mic off / muted stream start: nothing worth clipping
 const MUSIC_DUCK = 0.25; // -12 dB on the music stem: -6 dB on the full mix left songs at ~60% loudness after loudnorm
+const CARD_SEC = 2.5; // performance title card: artists + event, then the clean performance
+
+/** Adds the performance title card (first CARD_SEC s, soft fade) to a built .ass; unchanged without a card. */
+export function withCard(ass: string, card: string | null | undefined, y = 470): string {
+  const text = card?.replace(/[{}\\]|\p{Extended_Pictographic}|️/gu, '').replace(/\s+/g, ' ').trim();
+  return text ? `${ass.trimEnd()}\nDialogue: 5,0:00:00.00,0:00:0${CARD_SEC.toFixed(2)},Hook,,0,0,0,,{\\pos(540,${y})\\fad(200,400)}${text}\n` : ass;
+}
+
+/** Song cut points: short fade in, longer fade out, so the clip never starts or stops with a click. */
+export const songFades = (durSec: number) => `afade=t=in:d=0.3,afade=t=out:st=${Math.max(0, durSec - 1).toFixed(2)}:d=1`;
+
+/** What the title model may name for a performance: file name, the brief's tags and notes, lyrics heard. */
+function songContext(url: string, cfg: StreamerConfig, lyrics: string) {
+  const r = cfg.campaign?.rules as { hashtags?: unknown; notes?: unknown } | undefined;
+  return `File: ${basename(url).replace(/\.\w+$/, '')}\nBrief: ${JSON.stringify({ hashtags: r?.hashtags, notes: r?.notes })}\nLyrics heard: ${lyrics}`;
+}
 
 /** Cam box + content crop per clip (cams differ per streamer and per scene), measured on the kept part [start, end]. */
 async function detectLayout(src: string, hint: StreamerConfig["facecam"], start: number, end: number): Promise<Layout> {
@@ -156,11 +172,13 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const sc = settings.scoring;
   const maxSec = cfg.campaign?.maxSec ?? settings.clip.maxSec;
   const peakRel = (moment.signals?.peakAt ?? moment.endSec - sc.windowSec - (sc.tailSec ?? 0)) - moment.startSec;
-  const kind = kindFor(cfg), live = withLook(tweaks(undefined, kind), cfg.name, look ?? (prev ? undefined : defaultLook(db, source.streamerId))); // only owner-approved proposals change live clips (practice-plan: freeze the automatic tweaks)
+  // Performance style (music footage): the song plays as performed, so no cuts, no reordering, no burned-in hook; a short title card instead.
+  const kind = kindFor(cfg), song = kind === 'music', noCuts = song ? { jumpCut: false, pauseCut: false, coldOpen: false, hookTitle: false } : {};
+  const live = { ...withLook(tweaks(undefined, kind), cfg.name, look ?? (prev ? undefined : defaultLook(db, source.streamerId))), ...noCuts }; // only owner-approved proposals change live clips (practice-plan: freeze the automatic tweaks)
   const target = settings.clip.targetSec ?? [settings.clip.minSec, maxSec];
   const trimFor = (ch: Change) => trimWindow({ words: t.words, durationSec: moment.endSec - moment.startSec, peakRel, windowSec: sc.windowSec,
     tailSec: sc.tailSec ?? 0, targetSec: [target[0], Math.max(target[0], ch.maxLen ?? target[1])], minSec: settings.clip.minSec, maxSec, leadSec: ch.leadSec, deadAirSec: ch.deadAirSec });
-  const { start: lead, end: cut } = trimFor(live);
+  const { start: lead, end: cut } = song ? { start: 0, end: Math.min(moment.endSec - moment.startSec, maxSec) } : trimFor(live); // song: the moment already starts on a section; sentence trims would cut mid-line
   const words = t.words.filter((w) => w.s >= lead && w.s < cut).map((w) => ({ ...w, s: w.s - lead, e: Math.min(w.e, cut) - lead }));
   if ((proof || look) && ((peakDb ?? 0) < SILENT_DB)) return log.warn(`${look ? 'look' : 'proof'} ${momentId}: silent`);
   if ((peakDb ?? 0) < SILENT_DB) {
@@ -242,7 +260,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const calm = matchChat(t.words, chatLines).map((c) => ({ ...c, s: Math.max(0, c.s - lead), e: Math.min(c.e, cut) - lead })).filter((c) => c.e > 0.5 && c.s < durationSec); // burst off: only reacted-to cards
 
   const genre = isFootage(cfg) && cfg.genre ? GENRES[cfg.genre] : undefined;
-  const title = look ? (prev?.hook ? { title: prev.title ?? '', hook: prev.hook, style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(transcript, cfg.name, pickStyle(styleStats(db)), kind); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
+  const title = look ? (prev?.hook ? { title: prev.title ?? '', hook: prev.hook, style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(song ? songContext(source.url, cfg, transcript) : transcript, cfg.name, pickStyle(styleStats(db)), kind); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
   const sfx = (music?.sfx ?? []).map(([a, b, w]) => [a - lead, b - lead, w] as [number, number, string]).filter(([a]) => a >= 0);
   // A flagged stem ducks the whole window: per-frame stem spans miss frames between runs (moment 965 kept a loud song at 4-6 s).
   const musicRel = (isFootage(cfg) ? [] : [...music?.musicSec ?? [], ...((music?.stemRatio ?? 0) >= MUSIC_WARN ? [[lead, cut] as [number, number]] : [])]).map(([a, b]) => [Math.max(0, a - lead), b - lead] as [number, number]).filter(([, b]) => b > 0);
@@ -292,7 +310,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
     const dy = stackTop(lay), chatTop = 1920 - dy - CHAT_BOX.h - 16; // a whole-frame proposal moves cam + game into a centered block
     const subs = out.replace('.mp4', '.ass');
     const captionY = capY(ch, lay), spot = chatSpot(lay, captionY); // fullcam: a free spot beside the head, null = no box
-    writeFileSync(join(dir, subs), buildAss({
+    writeFileSync(join(dir, subs), withCard(buildAss({
       words: !cfg.captionStyle && genre?.captions === null ? [] : ch.speakerColors ? words : words.map(({ sp: _, ...w }) => w), durationSec, tag: cfg.tag,
       // tag on the cam/game seam (owner 2026-11-30) unless the hook title sits there; else under/above the captions; stack: above the burst chat
       tagY: dy ? chatTop - 36 : layout.cam && !(ch.hookTitle && title?.hook) ? 768 : captionY > 1420 ? captionY - 130 : 1560, // music: the song speaks, no lyrics on screen
@@ -305,14 +323,14 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
       censor,
       // stack: everything moves down with the centered block; chat sits on the game's bottom edge. Shift capped above the app buttons.
       captionY, chatY: layout.cam ? (dy ? chatTop : captionY > 1300 ? 820 : 1460) : spot ?? 150, burstY: layout.cam ? (dy ? chatTop : 1600) : spot ?? 150, // cam: chat line low on the game, above the tag
-    }));
+    }), song ? title?.hook : null, hookSpot(lay) ?? undefined));
     // cwd = clip dir + relative forward-slash paths: avoids escaping "E:" inside the ffmpeg filter string.
     const graph = filterGraph(lay, subs, fwd(relative(dir, join(paths.rootDir, 'assets', 'fonts'))),
       twitchChat && burstOn(ch) && (layout.cam || spot != null) ? { at: twitchChat.at, dur: twitchChat.dur, x: 16, y: layout.cam ? (dy ? chatTop : 1564) : spot! } : undefined);
     // A duck proposal tests its own level under speech only; otherwise music clips get the -12 dB stem duck.
     const [spans, vol] = ch.duckVol !== undefined ? [talk, ch.duckVol] : [stemDuck, MUSIC_DUCK];
     const sidechain = !!duckFilter(spans);
-    await runCmd('ffmpeg', ffmpegArgs('src.mp4', out, graph, hw?.encoder ?? 'libx264', lead, null, durationSec,
+    await runCmd('ffmpeg', ffmpegArgs('src.mp4', out, graph, hw?.encoder ?? 'libx264', lead, song ? songFades(durationSec) : null, durationSec,
       burstOn(ch) && (layout.cam || spot != null) ? twitchChat?.file ?? null : null, ch.lufs), { cwd: dir });
     if (sidechain) await duckTalk(out, spans, vol);
   };

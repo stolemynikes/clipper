@@ -17,12 +17,12 @@ const OLLAMA = process.env.OLLAMA_HOST ?? 'http://127.0.0.1:11434';
 export type TitleOut = { title: string; hook: string };
 
 /** Clean model output: one line, no tags or hashtags, capped. Throws on empty so the caller uses the fallback. */
-export function cleanTitle(raw: Partial<TitleOut>, max = 70): TitleOut {
+export function cleanTitle(raw: Partial<TitleOut>, max = 70, hookMax = 40): TitleOut {
   const fix = (s: unknown, n: number) => {
     const t = String(s ?? '').replace(/[<>#\n\r"]/g, ' ').replace(/\s+/g, ' ').trim();
     return t.length > n ? `${t.slice(0, n).replace(/\s+\S*$/, '')}…` : t;
   };
-  const out = { title: fix(raw.title, max), hook: fix(raw.hook, 40) };
+  const out = { title: fix(raw.title, max), hook: fix(raw.hook, hookMax) };
   if (out.title.length < 4) throw new Error('model gave no usable title');
   return out;
 }
@@ -32,6 +32,18 @@ const STYLE: Record<TitleStyle, string> = {
   mild: 'Clickbait that delivers: open a curiosity gap about the most surprising, emotional or dramatic part, but hide the payoff (tease who, what or how it ends, do not tell it). One word in CAPS is allowed.',
   bold: 'Maximum clickbait: the most extreme true framing, big emotion and stakes, cliffhanger, hide the payoff completely ("He LOST it when...", "This went TOO far"). Up to two words in CAPS, "..." at the end is allowed.',
 };
+
+/** Music page tone for live performances: name the artists and the event, praise the live sound. No drama clickbait. */
+export function musicPrompt(context: string) {
+  return `You write post titles for a music page that shares short vertical clips of live performances (TikTok, YouTube Shorts, Reels).
+What is known about this clip (file name, campaign brief, lyrics heard):
+"""${context.slice(0, 2000)}"""
+
+Return JSON with:
+- "moment": one plain sentence: who performs what song at which event, only facts from the text above.
+- "title": 30-60 characters, music-page tone: artists and event first, then why it is worth hearing (the live vocals, the harmony, the crossover). Like "Mumford & Sons x Chris Stapleton live is unreal". True to the text, no drama words, no hashtags. End with exactly one emoji from: 🔥 🎶 🤯.
+- "hook": a title card shown for the first 2 seconds, max 8 words: the artists and the event, e.g. "Mumford & Sons × Chris Stapleton · CMAs". Only names from the text above.`;
+}
 
 export function titlePrompt(transcript: string, streamer: string, style: TitleStyle = 'mild', top = tweaks().titleExamples ?? []) {
   // Top titles from an approved study proposal: style examples only, never facts for this clip. Hashtags and "| Channel" tails cut so other streamers' names don't leak in.
@@ -59,12 +71,12 @@ export async function generateTitle(transcript: string, streamer: string, model:
       keep_alive: '2m', // free VRAM soon: Whisper needs it for the next render
       format: { type: 'object', properties: { moment: { type: 'string' }, title: { type: 'string' }, hook: { type: 'string' } }, required: ['moment', 'title', 'hook'] },
       options: { temperature: 0.7 },
-      messages: [{ role: 'user', content: titlePrompt(transcript, streamer, style, tw.titleExamples ?? []) }],
+      messages: [{ role: 'user', content: kind === 'music' ? musicPrompt(transcript) : titlePrompt(transcript, streamer, style, tw.titleExamples ?? []) }],
     }),
   });
   if (!r.ok) throw new Error(`Ollama ${model} failed: ${r.status} ${(await r.text()).slice(0, 200)}`);
   const j = await r.json() as { message?: { content?: string } };
-  const out = cleanTitle(JSON.parse(j.message?.content ?? '{}'), tw.titleMax);
+  const out = cleanTitle(JSON.parse(j.message?.content ?? '{}'), tw.titleMax, kind === 'music' ? 60 : 40);
   log.info(`title by ${model} in ${Date.now() - t0} ms`);
   return out;
 }

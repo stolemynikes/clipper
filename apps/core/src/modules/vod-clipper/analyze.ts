@@ -83,8 +83,23 @@ async function soundPeaks(file: string, m: Moment, dir: string) {
   finally { rmSync(wav, { force: true }); }
 }
 
+const SECTION_DB = 3; // loudness jump between windows that marks a new song section (vocal entry, chorus)
+
+/** Music: start 1 s before the biggest loudness rise in the run-up to the peak, so the clip opens on a section, not mid-line. */
+export function songStart(m: Moment, audio: number[], w: number, limits: { minSec: number; maxSec: number }): Moment {
+  const from = Math.max(1, Math.ceil((m.end - limits.maxSec + 1) / w)), to = Math.min(Math.floor((m.end - limits.minSec) / w), Math.floor(m.peakAt / w));
+  let best = -1, rise = SECTION_DB;
+  for (let i = from; i <= to; i++) if (audio[i] - audio[i - 1] > rise) { rise = audio[i] - audio[i - 1]; best = i; }
+  return best < 0 ? m : { ...m, start: Math.max(0, best * w - 1) };
+}
+
 export async function footageMoments(file: string, durationSec: number, scoring: ScoringConfig, limits: { minSec: number; maxSec: number }, kind?: Kind, dir?: string) {
   const audio = durationSec > limits.maxSec ? await loudness(file, scoring.windowSec) : [];
+  const found = await loudMoments(file, durationSec, audio, scoring, limits, kind, dir);
+  return kind === 'music' ? found.map((m) => songStart(m, audio, scoring.windowSec, limits)) : found;
+}
+
+async function loudMoments(file: string, durationSec: number, audio: number[], scoring: ScoringConfig, limits: { minSec: number; maxSec: number }, kind?: Kind, dir?: string) {
   const picked = footagePick(durationSec, audio, scoring, limits);
   const lifts = kind ? soundLifts(readRows().filter((r) => r.kind === kind)) : { laugh: 0, cheer: 0 };
   if (!dir || picked.length < 2 || (!lifts.laugh && !lifts.cheer)) return picked; // nothing learned yet: loudness only

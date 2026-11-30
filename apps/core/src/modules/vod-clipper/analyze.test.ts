@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatGaps, parseChat } from './analyze.ts';
+import { chatGaps, parseChat, songStart } from './analyze.ts';
 
 test('parseChat maps TwitchDownloader comments', () => {
   assert.deepEqual(parseChat({ comments: [{ content_offset_seconds: 12.5, message: { body: 'KEKW' } }, { content_offset_seconds: 13 }] }),
@@ -34,4 +34,13 @@ test('analyzedAs: practice moments do not block real clips, real ones do', async
   const rm = db.insert(moments).values({ sourceId: src.id, startSec: 60, endSec: 90, score: 1, signals: {} }).returning().get();
   enqueue(db, 'clip.render', { momentId: rm.id });
   assert.equal(analyzedAs(db, src.id, false), true);
+});
+
+test('songStart: music opens 1 s before the biggest loudness rise before the peak, else unchanged', () => {
+  const lim = { minSec: 15, maxSec: 60 }, m = { start: 40, end: 100, score: 1, peakAt: 85, signals: {} } as Parameters<typeof songStart>[0];
+  // 5 s windows: verse at -30 dB, chorus jumps to -18 dB at window 12 (60 s), small step at window 10
+  const audio = Array.from({ length: 20 }, (_, i) => (i >= 12 ? -18 : i >= 10 ? -28 : -30));
+  assert.equal(songStart(m, audio, 5, lim).start, 59);
+  assert.equal(songStart(m, audio.map(() => -20), 5, lim), m); // flat: no section found
+  assert.equal(songStart(m, [], 5, lim), m); // whole short video: no loudness read
 });
