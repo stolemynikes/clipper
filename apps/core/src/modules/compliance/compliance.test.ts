@@ -42,6 +42,11 @@ test('gambling blocks, gaming slang does not', () => {
   assert.equal(check({ transcript: 'swap your inventory slots, I will gamble on this fight' }).ok, true);
 });
 
+test('tag: a stream without one blocks; brand footage whose brief names no tag passes', () => {
+  assert.match(check({ tag: '' }).blocks[0], /streamer tag/);
+  assert.deepEqual(check({ tag: '', ownAudio: true }).blocks, []);
+});
+
 test('music: song blocks, some music warns', () => {
   assert.deepEqual(check({ music: { musicRatio: 0.9, vocalRatio: 0.8 }, ownAudio: true }).blocks, []); // brand footage: their own song
   assert.match(check({ music: { musicRatio: 0.3, vocalRatio: 0.2 } }).blocks[0], /song/);

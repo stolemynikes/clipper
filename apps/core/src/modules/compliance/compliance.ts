@@ -56,7 +56,8 @@ export function checkClip(i: ComplianceInput): Compliance {
   if (i.durationSec > i.limits.maxSec + 0.5) blocks.push(`Too long (${Math.round(i.durationSec)}s, max ${i.limits.maxSec}s)`);
 
   if (i.disclosureRequired && !i.disclosure) blocks.push('Missing the #ad disclosure');
-  if (!i.tag) blocks.push('Missing the streamer tag');
+  // Streams always need the streamer's tag (hard rule). Footage only when its brief names one, and then cfg.tag holds it.
+  if (!i.tag && !i.ownAudio) blocks.push('Missing the streamer tag');
 
   const bet = GAMBLING.exec(i.transcript);
   if (bet) blocks.push(`Gambling content ("${bet[0]}")`);
