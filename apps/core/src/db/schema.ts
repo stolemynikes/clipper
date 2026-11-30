@@ -88,6 +88,8 @@ export const stats = sqliteTable('stats', {
   postId: integer('post_id').notNull().references(() => posts.id),
   views: integer('views').notNull(),
   likes: integer('likes'),
+  comments: integer('comments'), // null: platform did not say
+  shares: integer('shares'), // YouTube API has no share count
   measuredAt: integer('measured_at', { mode: 'timestamp_ms' }).notNull(),
 });
 

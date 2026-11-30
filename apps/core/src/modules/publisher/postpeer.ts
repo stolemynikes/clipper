@@ -83,8 +83,8 @@ export async function postpeerPublish(o: { platform: PpPlatform; accountName: st
 export const statsDue = (ageDays: number, measured: number) => [1, 3, 7].filter((d) => ageDays >= d).length > measured;
 
 export async function postpeerStats(postId: string) {
-  const { post } = await pp<{ post: { platforms: { platformPostUrl?: string; metrics?: { views?: number; likes?: number } }[] } }>(
+  const { post } = await pp<{ post: { platforms: { platformPostUrl?: string; metrics?: { views?: number; likes?: number; comments?: number; shares?: number } }[] } }>(
     `/analytics/?postId=${encodeURIComponent(postId)}`);
   const p = post.platforms[0];
-  return { views: p?.metrics?.views ?? 0, likes: p?.metrics?.likes ?? null, url: p?.platformPostUrl };
+  return { views: p?.metrics?.views ?? 0, likes: p?.metrics?.likes ?? null, comments: p?.metrics?.comments ?? null, shares: p?.metrics?.shares ?? null, url: p?.platformPostUrl };
 }
