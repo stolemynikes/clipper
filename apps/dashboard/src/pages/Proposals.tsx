@@ -108,6 +108,7 @@ function Card({ p }: { p: Proposal }) {
 }
 
 const KINDS: Record<Proposal['kind'], string> = { gaming: 'Streams and gaming', talk: 'Podcasts and shows', music: 'Music' };
+const SHORT: Record<Proposal['kind'], string> = { gaming: 'Gaming', talk: 'Podcasts', music: 'Music' }; // all three tabs fit on a phone
 
 /** Night practice results: each proposal is one editing change, tested by comparing the same moment rendered both ways. */
 export function Proposals() {
@@ -124,7 +125,7 @@ export function Proposals() {
       <div className="flex gap-2 mb-4 overflow-x-auto -mx-1 px-1" role="tablist" aria-label="Kind of clip">
         {(Object.keys(KINDS) as Proposal['kind'][]).map((k) => (
           <button key={k} role="tab" className="seg whitespace-nowrap shrink-0" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => { setTab(k); setWho(null); }}>
-            {KINDS[k]} <span className="num text-f">{data.filter((p) => p.kind === k).length}</span></button>))}
+            <span className="sm:hidden">{SHORT[k]}</span><span className="hidden sm:inline">{KINDS[k]}</span> <span className="num text-f">{data.filter((p) => p.kind === k).length}</span></button>))}
       </div>
       {ps.length ? (
         <div className="scroll flex-1 min-h-0 -mr-2 pr-2"><div className="flex flex-col gap-8 pb-6">
