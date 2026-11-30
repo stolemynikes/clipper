@@ -98,7 +98,7 @@ export function Review({ focus }: { focus?: number }) {
               <span className="text-[13px] text-f">Each gets its own title and caption.</span>
             </section>
           </div>
-          <div className="grid grid-cols-2 gap-3 mt-auto fixed bottom-20 inset-x-0 z-30 px-4 py-3 bg-bg/95 backdrop-blur border-t border-line md:static md:p-0 md:bg-transparent md:backdrop-blur-none md:border-0">
+          <div className="grid grid-cols-2 gap-3 mt-auto fixed bottom-20 inset-x-0 z-30 px-4 py-3 bg-bg/95 backdrop-blur border-t-1 border-line md:static md:p-0 md:bg-transparent md:backdrop-blur-none md:border-0">
             <button className="btn big" disabled={busy} onClick={() => decide(false)}><Icon name="x" />Skip <span className="kbd hidden md:inline">S</span></button>
             <button className="btn btn-1 big" disabled={busy} onClick={() => decide(true)}><Icon name="check" />Keep and post <span className="kbd hidden md:inline">K</span></button>
           </div>

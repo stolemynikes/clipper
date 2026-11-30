@@ -47,7 +47,7 @@ function Side({ route }: { route: string }) {
       {p === '/campaigns' && data?.toPost ? <span className="badge num" title="Kept clips ready to post">{data.toPost}</span> : null}</a>
   );
   return (
-    <aside className="hidden md:flex w-[248px] shrink-0 h-screen flex-col gap-1 py-6 px-4 border-r border-line">
+    <aside className="hidden md:flex w-[248px] shrink-0 h-screen flex-col gap-1 py-6 px-4 border-r-1 border-line">
       <a href="#/" className="flex items-center gap-2 h-12 px-3 mb-4 no-underline"><span className="w-8 h-8 rounded-[10px] bg-p flex items-center justify-center"><Icon name="scissors" size={16} /></span><span className="text-lg font-semibold truncate">{pref('appName', 'Snip') || 'Snip'}</span></a>
       {NAV.map((n) => <div key={n[0]}>{n[3] ? <div className="kicker pt-4 px-3 pb-1.5">{n[3]}</div> : null}{link(n)}</div>)}
       <div className="mt-auto flex flex-col gap-1">
@@ -81,7 +81,7 @@ function Tabs({ route }: { route: string }) {
   const { data } = useOverview();
   const tabs: [string, string, string][] = [['/', 'Home', 'home'], ['/review', 'Review', 'play'], ['/campaigns', 'Campaigns', 'flag'], ['/earnings', 'Earnings', 'money'], ['/more', 'More', 'menu']];
   return (
-    <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 h-20 pb-4 bg-bg/95 backdrop-blur border-t border-line grid grid-cols-5" aria-label="Main">
+    <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 h-20 pb-4 bg-bg/95 backdrop-blur border-t-1 border-line grid grid-cols-5" aria-label="Main">
       {tabs.map(([p, label, icon]) => {
         const on = p === '/' ? route === '/' : route.startsWith(p) || (p === '/campaigns' && route === '/discover') || (p === '/more' && MORE.some(([m]) => route.startsWith(m)));
         return <a key={p} href={`#${p}`} aria-current={on ? 'page' : undefined} className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium no-underline transition-colors ${on ? 'text-a' : 'text-f'}`}>

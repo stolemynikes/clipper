@@ -106,9 +106,9 @@ export function Proposals() {
   const copy = async () => { try { await navigator.clipboard.writeText(summary(ps)); toast({ text: 'Summary copied', tone: 'up' }); } catch { toast({ text: 'Copy failed', tone: 'info' }); } };
   return (
     <Page kicker="Learned from practice clips at night" title="Proposals" right={ps.length ? <button className="btn" onClick={copy}>Copy summary</button> : undefined}>
-      <div className="flex gap-2 mb-4" role="tablist" aria-label="Kind of clip">
+      <div className="flex gap-2 mb-4 overflow-x-auto -mx-1 px-1" role="tablist" aria-label="Kind of clip">
         {(Object.keys(KINDS) as Proposal['kind'][]).map((k) => (
-          <button key={k} role="tab" className="seg" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => { setTab(k); setWho(null); }}>
+          <button key={k} role="tab" className="seg whitespace-nowrap shrink-0" aria-selected={tab === k} aria-pressed={tab === k} onClick={() => { setTab(k); setWho(null); }}>
             {KINDS[k]} <span className="num text-f">{data.filter((p) => p.kind === k).length}</span></button>))}
       </div>
       {ps.length ? (
