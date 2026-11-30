@@ -89,8 +89,11 @@ export function Review({ focus }: { focus?: number }) {
           {c.swapping ? <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} role="status" className="absolute inset-0 rounded-[20px] bg-bg/70 backdrop-blur-sm flex flex-col items-center justify-center gap-3 text-sm"><span className="spin" style={{ width: 24, height: 24, borderRadius: 12 }} />Making the new layout…</motion.div> : null}
           </div>
           {c.look !== 'none' ? (
-            <div className="segs self-start" role="group" aria-label="Layout">
-              {LOOKS.map(([k, label]) => <button key={k} className="seg" aria-pressed={c.look === k} disabled={c.swapping} onClick={() => swap(k)}>{label}</button>)}
+            <div className="flex flex-col gap-2">
+              <span className="kicker">Layout · tap to try the other one</span>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Layout">
+                {LOOKS.map(([k, label]) => <button key={k} className="lk" aria-pressed={c.look === k} disabled={c.swapping} onClick={() => swap(k)}><Icon name={k === 'zoom' ? 'zoom' : 'expand'} />{label}</button>)}
+              </div>
             </div>
           ) : null}
           {list.length > 1 ? (

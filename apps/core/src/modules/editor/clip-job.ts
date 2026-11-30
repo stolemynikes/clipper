@@ -368,15 +368,17 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   if (proof) return log.info(`proof ${momentId}: ${run.map((p) => p.id).join(', ')} rendered as proof-*.mp4`); // no DB change, no judge
   const shown = layout.cam ? (live.wideGame && !live.gameCrop?.[cfg.name] ? 'whole' : 'zoom') : 'none'; // the learning signal: which look the owner kept
   if (look) {
-    renameSync(join(dir, liveOut), join(dir, 'clip.mp4')); rmSync(join(dir, 'look.ass'), { force: true });
+    const out = join(dir, `clip-${Date.now()}.mp4`); // new name: Windows can't rename over the clip.mp4 the review page is streaming
+    renameSync(join(dir, liveOut), out); rmSync(join(dir, 'look.ass'), { force: true });
     for (const f of [src, join(dir, 'twitch-chat.mov'), join(dir, 'twitch-chat.json')]) rmSync(f, { force: true });
-    db.update(clips).set({ durationSec, transcript, compliance: { ...prev!.compliance, music, look: shown, swapped: true } }).where(eq(clips.id, prev!.id)).run();
+    try { rmSync(prev!.filePath, { force: true }); } catch { /* still open in the browser: left behind, harmless */ }
+    db.update(clips).set({ filePath: out, durationSec, transcript, compliance: { ...prev!.compliance, music, look: shown, swapped: true } }).where(eq(clips.id, prev!.id)).run();
     return log.info(`clip ${prev!.id}: layout swapped to ${look}`);
   }
   if (run.length) writeFileSync(join(dir, 'proposals.txt'), run.map((p) => p.id).join('\n'));
   for (const f of [...(practice ? [] : [src]), join(dir, 'twitch-chat.mov'), join(dir, 'twitch-chat.json')]) rmSync(f, { force: true });
 
-  if (old) db.update(clips).set({ durationSec, transcript, compliance: { ...compliance, music, look: shown } }).where(eq(clips.id, old.id)).run();
+  if (old) db.update(clips).set({ filePath: join(dir, 'clip.mp4'), durationSec, transcript, compliance: { ...compliance, music, look: shown } }).where(eq(clips.id, old.id)).run();
   const row = { momentId, filePath: join(dir, 'clip.mp4'), durationSec, transcript, compliance: { ...compliance, music, look: shown }, title: title?.title, hook: title?.hook, titleStyle: title?.style };
   const clip = old ?? (prev ? db.update(clips).set(row).where(eq(clips.id, prev.id)).returning().get()
     : db.insert(clips).values({ ...row, ...(practice && { status: 'practice' as const }) }).returning().get());
