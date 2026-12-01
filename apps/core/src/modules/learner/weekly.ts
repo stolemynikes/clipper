@@ -126,11 +126,13 @@ export function genericHashtags(shorts: Pick<ShortFacts, 'channel' | 'hashtags'>
     .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([h]) => `#${h}`);
 }
 
-const ALWAYS = new Set(['shorts', 'short', 'youtubeshorts', 'shortsfeed', 'shortsvideo', 'fyp', 'foryou', 'foryoupage', 'reels', 'viral', 'trending', 'subscribe', 'shortvideo', 'ytshorts', 'trendingshorts', 'youtube', 'viralvideo', 'viralshorts', 'shortsviral', 'explore', 'explorepage', 'video', 'clips', 'viralclips']); // added by us, or no reach of their own
+const ALWAYS = new Set(['shorts', 'short', 'youtubeshorts', 'shortsfeed', 'shortsvideo', 'fyp', 'foryou', 'foryoupage', 'reels', 'subscribe', 'shortvideo', 'ytshorts', 'youtube', 'video']); // added by us (or a synonym), or not about the video; generic tags like #viral go through the lift test
 const tagFile = () => join(paths.dataDir, 'study', 'hashtags.json');
-export type TagScore = { tag: string; score: number; shorts: number; channels: number };
+/** lift: average views of Shorts with the tag / without it, same searches (2 = twice the views). Absent when the day has no baseline. */
+export type TagScore = { tag: string; score: number; shorts: number; channels: number; lift?: number };
+const ALL = '*'; // TagCount key holding every Short of the search: the baseline for lift (never a tag: norm strips '*')
 
-/** Per tag: the Shorts that use it, as [video id, channel, log10 views]. Kept per day so 7 days pool without counting a Short twice. */
+/** Per tag: the Shorts that use it, as [video id, channel, log10 views]; key '*' holds every Short. Kept per day so 7 days pool without counting a Short twice. */
 export type TagCount = Record<string, [string, string, number][]>;
 
 /** Hashtags in title + description of the Shorts, minus filler, the search words, channel names and other languages. No thresholds: poolTags applies them. */
@@ -139,7 +141,7 @@ export function tagCounts(shorts: Pick<Short, 'id' | 'title' | 'description' | '
   const echo = norm(query); // the search matched this text, so its tag is inflated
   shorts = shorts.filter((f) => f.lang.startsWith('en')); // our posts are English: other-language tags only add noise
   const banned = shorts.map((f) => norm(f.channel)).filter((n) => n.length >= 3);
-  const out: TagCount = {};
+  const out: TagCount = { [ALL]: shorts.map((f) => [f.id, f.channel, Math.log10(f.views + 10)]) };
   for (const f of shorts) for (const h of new Set((`${f.title} ${f.description}`.match(/#[\p{L}\p{N}_]+/gu) ?? []).map(norm))) {
     if (h.length < 3 || ALWAYS.has(h) || h === echo || banned.some((b) => h.includes(b) || b.startsWith(h))) continue; // startsWith: #joerogan on "Joe Rogan Clips"; a generic #podcast on "X Podcast" stays
     (out[h] ??= []).push([f.id, f.channel, Math.log10(f.views + 10)]);
@@ -147,12 +149,20 @@ export function tagCounts(shorts: Pick<Short, 'id' | 'title' | 'description' | '
   return out;
 }
 
-/** Days of counts pooled per Short (latest day wins), weighted by log views; 3+ Shorts from 2+ channels. Only tag, video id and channel are kept (API policy: no titles or descriptions past 30 days). */
+/** Days of counts pooled per Short (latest day wins); 3+ Shorts from 2+ channels. With a baseline, ranked by lift (shrunk toward 1 for few Shorts) and only tags that beat the
+ * Shorts without them; else by summed log views. Only tag, video id and channel are kept (API policy: no titles or descriptions past 30 days). */
 export function poolTags(days: TagCount[], max = 10): TagScore[] {
   const acc = new Map<string, Map<string, [string, number]>>();
   for (const d of days) for (const [h, uses] of Object.entries(d)) for (const [id, ch, w] of uses) (acc.get(h) ?? acc.set(h, new Map()).get(h)!).set(id, [ch, w]);
-  return [...acc].map(([tag, m]) => ({ tag: `#${tag}`, score: +[...m.values()].reduce((a, [, w]) => a + w, 0).toFixed(1), shorts: m.size, channels: new Set([...m.values()].map(([c]) => c)).size }))
-    .filter((t) => t.shorts >= 3 && t.channels >= 2).sort((x, y) => y.score - x.score).slice(0, max);
+  const all = acc.get(ALL); acc.delete(ALL);
+  const mean = (ws: number[]) => ws.reduce((a, w) => a + w, 0) / ws.length;
+  return [...acc].map(([tag, m]) => {
+    const t: TagScore = { tag: `#${tag}`, score: +[...m.values()].reduce((a, [, w]) => a + w, 0).toFixed(1), shorts: m.size, channels: new Set([...m.values()].map(([c]) => c)).size };
+    const rest = all ? [...all].filter(([id]) => !m.has(id)).map(([, [, w]]) => w) : [];
+    if (!rest.length) return { t, rank: t.score };
+    const d = mean([...m.values()].map(([, w]) => w)) - mean(rest); // log10 views gap
+    return { t: { ...t, lift: +(10 ** d).toFixed(2) }, rank: d * m.size / (m.size + 5) };
+  }).filter(({ t }) => t.shorts >= 3 && t.channels >= 2 && (t.lift ?? 2) > 1).sort((x, y) => y.rank - x.rank).slice(0, max).map(({ t }) => t);
 }
 export const tagScores = (shorts: Parameters<typeof tagCounts>[0], query = '', max = 10) => poolTags([tagCounts(shorts, query)], max);
 

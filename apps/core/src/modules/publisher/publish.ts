@@ -35,9 +35,13 @@ export function fallbackTitle(transcript: string | null, streamer: string): stri
 /** Per-platform text: YouTube has a 100-char title plus description, TikTok one caption. */
 export function postText(platform: AccountPlatform, o: { title: string; streamer: string; tag: string; disclosure: string | null; extra?: string[]; hashtags?: string[]; source?: string; quote?: string }) {
   const req = [...new Map([o.disclosure, o.tag, `#${o.streamer.replace(/\W/g, '')}`, ...(o.hashtags ?? []), platform === 'youtube' ? '#shorts' : platform === 'instagram' ? '#reels' : '#fyp'].filter(Boolean).map((h) => [String(h).toLowerCase(), h])).values()] as string[]; // campaign hashtags are required; one copy each
-  // Extra tags (campaign study, base, kind study) go last, at most 3; Instagram allows 5 tags in total. Cuts hit them, never the required ones.
+  // Extra tags (campaign study, base, kind study) go last, at most 3. Cap counts #hashtags only (@mentions are free): Instagram 5, YouTube ignores all past 15.
+  // Over the cap, #reels and the #streamer tag go first; #ad and the campaign's own hashtags never.
+  const cap = platform === 'instagram' ? 5 : 15, isHash = (h: string) => h.startsWith('#');
+  const drop = ['#reels', `#${o.streamer.replace(/\W/g, '')}`, '#fyp', '#shorts'].map((h) => h.toLowerCase());
+  for (const d of drop) if (req.filter(isHash).length > cap) { const i = req.findIndex((r) => r.toLowerCase() === d && !(o.hashtags ?? []).some((h) => h.toLowerCase() === d)); if (i >= 0) req.splice(i, 1); }
   const extra = [...new Map((o.extra ?? []).filter((h) => !req.some((r) => r.toLowerCase() === h.toLowerCase())).map((h) => [h.toLowerCase(), h])).values()];
-  const tags = [...req, ...extra.slice(0, Math.max(0, Math.min(3, (platform === 'instagram' ? 5 : 15) - req.length)))].join(' ');
+  const tags = [...req, ...extra.slice(0, Math.max(0, Math.min(3, cap - req.filter(isHash).length)))].join(' ');
   return platform === 'youtube'
     ? { title: o.title.slice(0, 100), description: [o.quote && `"${o.quote}"`, o.source && `Clip from: ${o.source}`, tags].filter(Boolean).join('\n\n') } // quote = real words from the clip, never made up
     : { title: `${o.title} ${tags}`.slice(0, 2200), description: '' };

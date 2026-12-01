@@ -179,14 +179,15 @@ export function seedStudy(study: { at: string | null; titles: string[]; hashtags
 }
 
 /** Music and talk: the 2 best-scoring hashtags of the daily study's top Shorts become a proposal per kind; the owner approves (an artist or show tag on another artist's clip misleads). Gaming uses seedStudy's neutral list. */
-export function seedTags(saved: Record<string, { at: string; tags: { tag: string; shorts: number; channels: number }[] }>, streamers: StreamerConfig[] = []) {
-  const broad = (t: { shorts: number; channels: number }) => t.shorts >= 5 && t.channels >= 4; // broad use across many channels over the last 7 days: a one-off show, artist or game rarely gets there
+export function seedTags(saved: Record<string, { at: string; tags: { tag: string; shorts: number; channels: number; lift?: number }[] }>, streamers: StreamerConfig[] = []) {
+  const broad = (t: { shorts: number; channels: number; lift?: number }) => t.shorts >= 5 && t.channels >= 4 && (t.lift ?? 2) >= 1.1; // broad use across many channels over the last 7 days (a one-off show, artist or game rarely gets there), and 10%+ more views than without it
+  const facts = (ts: { tag: string; shorts: number; channels: number; lift?: number }[]) => ts.map((t) => `${t.tag}: ${t.shorts} Shorts, ${t.channels} channels${t.lift ? `, ${t.lift}x the views of Shorts without it` : ''}`).join('; ');
   const note = 'Added after the campaign tags and #ad, never instead of them; at most 3 extra tags a post (Instagram: 5 tags in total).';
   for (const kind of ['music', 'talk'] as Kind[]) {
     const s = saved[kind], top = s?.tags.filter(broad).slice(0, 3) ?? [];
     if (!s || !top.length) continue;
     addProposal({ id: `hashtags-${kind}-${s.at.slice(0, 10)}`, kind, title: `Add ${top.map((t) => t.tag).join(' ')}`,
-      why: `Most-used hashtags in top ${kind} Shorts of the last 7 days (${top.map((t) => `${t.tag}: ${t.shorts} Shorts, ${t.channels} channels`).join('; ')}). ${note} Approve only if they fit every clip of this kind.`,
+      why: `Hashtags that go with more views in top ${kind} Shorts of the last 7 days (${facts(top)}). ${note} Approve only if they fit every clip of this kind.`,
       change: { hashtags: top.map((t) => t.tag) }, evidence: 'From the daily study, not tested: real views after posting measure it.' });
   }
   for (const c of streamers) {
@@ -194,7 +195,7 @@ export function seedTags(saved: Record<string, { at: string; tags: { tag: string
     const top = s?.tags.filter((t) => broad(t) && !req.includes(t.tag)).slice(0, 3) ?? [];
     if (!s || !top.length) continue;
     addProposal({ id: `hashtags-${c.name}-${s.at.slice(0, 10)}`, kind: kindFor(c), title: `${c.name}: add ${top.map((t) => t.tag).join(' ')}`,
-      why: `Most-used hashtags in top Shorts about this campaign's topic, last 7 days (${top.map((t) => `${t.tag}: ${t.shorts} Shorts, ${t.channels} channels`).join('; ')}). Only on ${c.name} clips. ${note}`,
+      why: `Hashtags that go with more views in top Shorts about this campaign's topic, last 7 days (${facts(top)}). Only on ${c.name} clips. ${note}`,
       change: { campaignTags: { [c.name]: top.map((t) => t.tag) } }, evidence: 'From the daily study, not tested: real views after posting measure it.' });
   }
 }

@@ -99,7 +99,10 @@ test('study hashtags go after the required tags and never duplicate them', () =>
   assert.equal(postText('tiktok', o).title, 'He hit the shot #ad @Clix #Clix #fyp #gaming');
   const many = { ...o, hashtags: ['#cmas'], extra: ['#livemusic', '#LiveMusic', '#a1', '#b2', '#c3'] };
   assert.equal(postText('tiktok', many).title, 'He hit the shot #ad @Clix #Clix #cmas #fyp #LiveMusic #a1 #b2'); // at most 3 extra, one copy each
-  assert.equal(postText('instagram', many).title, 'He hit the shot #ad @Clix #Clix #cmas #reels'); // Instagram: 5 tags in total
+  assert.equal(postText('instagram', many).title, 'He hit the shot #ad @Clix #Clix #cmas #reels #LiveMusic'); // 4 hashtags + @mention: room for 1 extra
+  const mumford = { ...o, streamer: 'the_clip_ship', tag: '', hashtags: ['#mumfordandsons', '#chrisstapleton', '#cmas', '#performance'] };
+  assert.equal(postText('instagram', mumford).title, 'He hit the shot #ad #mumfordandsons #chrisstapleton #cmas #performance'); // 7 required: #reels and #streamer go, the brief's tags stay
+  assert.equal(postText('instagram', { ...mumford, hashtags: mumford.hashtags.slice(0, 3) }).title, 'He hit the shot #ad #the_clip_ship #mumfordandsons #chrisstapleton #cmas'); // 6: only #reels goes
 });
 
 test('baseTags: niche tags per account type, none that name a game or genre the clip may not show', () => {
