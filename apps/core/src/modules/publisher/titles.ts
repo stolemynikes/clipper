@@ -1,10 +1,10 @@
 // Title and hook for a clip from its transcript, via local Ollama. The caller falls back to fallbackTitle() when this fails.
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
-import { eq } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, ne } from 'drizzle-orm';
 import { loadSettings, type StreamerConfig } from '../../config.ts';
 import type { Db } from '../../db/client.ts';
-import { clips, moments } from '../../db/schema.ts';
+import { clips, moments, sources } from '../../db/schema.ts';
 import { logger } from '../../log.ts';
 import { enqueue } from '../../queue/queue.ts';
 import { stopWhisper } from '../editor/whisper.ts';
@@ -72,7 +72,19 @@ Return JSON with:
 - "hook": max 6 words shown on screen in the first second, same language, a teaser that makes people stay (not the same words as the title). Vary the wording: avoid "actually".`;
 }
 
-export async function generateTitle(transcript: string, streamer: string, model: string, style: TitleStyle = 'mild', kind: Kind = 'gaming', images: string[] = []): Promise<TitleOut> {
+const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').sort().join(' ');
+/** Same words in any order ("A and B take the stage" = "B and A take the stage"), ignoring emoji, case and punctuation. */
+export const isDuplicate = (title: string, taken: string[]) => taken.some((t) => norm(t) === norm(title));
+export const avoidLine = (taken: string[]) => taken.length ? `\nThese titles are already used for other clips of this campaign. Write a new one with other words and another angle (who, what, the scene), never one of these: ${taken.slice(0, 30).map((t) => `"${t.replace(/["\n]/g, ' ')}"`).join(', ')}.` : '';
+
+/** Latest titles of this streamer's other clips, so a new title does not repeat one. */
+export function takenTitles(db: Db, streamerId: number | null, exceptClipId = 0): string[] {
+  if (!streamerId) return [];
+  return db.select({ t: clips.title }).from(clips).innerJoin(moments, eq(moments.id, clips.momentId)).innerJoin(sources, eq(sources.id, moments.sourceId))
+    .where(and(eq(sources.streamerId, streamerId), isNotNull(clips.title), ne(clips.id, exceptClipId))).orderBy(desc(clips.id)).limit(30).all().map((r) => r.t!);
+}
+
+export async function generateTitle(transcript: string, streamer: string, model: string, style: TitleStyle = 'mild', kind: Kind = 'gaming', images: string[] = [], taken: string[] = []): Promise<TitleOut> {
   const tw = tweaks(undefined, kind);
   const t0 = Date.now();
   const r = await fetch(`${OLLAMA}/api/chat`, {
@@ -82,7 +94,7 @@ export async function generateTitle(transcript: string, streamer: string, model:
       keep_alive: '2m', // free VRAM soon: Whisper needs it for the next render
       format: { type: 'object', properties: { ...(kind === 'music' ? { scene: { type: 'string' } } : {}), moment: { type: 'string' }, title: { type: 'string' }, hook: { type: 'string' } }, required: [...(kind === 'music' ? ['scene'] : []), 'moment', 'title', 'hook'] },
       options: { temperature: 0.7 },
-      messages: [{ role: 'user', content: kind === 'music' ? musicPrompt(transcript, images.length > 0) : titlePrompt(transcript, streamer, style, tw.titleExamples ?? []), ...(images.length ? { images } : {}) }],
+      messages: [{ role: 'user', content: (kind === 'music' ? musicPrompt(transcript, images.length > 0) : titlePrompt(transcript, streamer, style, tw.titleExamples ?? [])) + avoidLine(taken), ...(images.length ? { images } : {}) }],
     }),
   });
   if (!r.ok) throw new Error(`Ollama ${model} failed: ${r.status} ${(await r.text()).slice(0, 200)}`);
@@ -94,11 +106,18 @@ export async function generateTitle(transcript: string, streamer: string, model:
 }
 
 /** Title + hook for a transcript, or null (then publish uses fallbackTitle). Runs before the final encode so the hook is burned in. */
-export async function makeTitle(transcript: string | null, streamer: string, style: TitleStyle, kind: Kind = 'gaming', images: string[] = []): Promise<(TitleOut & { style: TitleStyle }) | null> {
+export async function makeTitle(transcript: string | null, streamer: string, style: TitleStyle, kind: Kind = 'gaming', images: string[] = [], taken: string[] = []): Promise<(TitleOut & { style: TitleStyle }) | null> {
   if (!transcript || transcript.split(' ').length < 8) return null;
   stopWhisper(); // Whisper and the LLM don't both fit in 12 GB VRAM; Whisper restarts on the next render
   try {
-    return { ...(await generateTitle(transcript, streamer, loadSettings().titles?.model ?? 'gemma4:12b', style, kind, images)), style };
+    const model = loadSettings().titles?.model ?? 'gemma4:12b';
+    let out = await generateTitle(transcript, streamer, model, style, kind, images, taken);
+    // cleanTitle cuts an over-long title with "…" (the emoji is lost): ask again like a repeat
+    for (let i = 0; i < 2 && (isDuplicate(out.title, taken) || out.title.endsWith('…')); i++) {
+      log.info(`title repeats an earlier one or is too long, asking again: ${out.title}`);
+      out = await generateTitle(transcript, streamer, model, style, kind, images, [out.title, ...taken]);
+    }
+    return { ...out, style };
   } catch (e) {
     log.warn(`no title, using the fallback: ${(e as Error).message}`);
     return null;
@@ -115,7 +134,7 @@ export async function titleClip(db: Db, { clipId, keepHook = false, quiet = fals
   const song = kind === 'music';
   const dur = clip.durationSec ?? 20;
   const images = song && existsSync(clip.filePath) ? await frames(clip.filePath, dur, 360, [0.2, 0.5, 0.8].map((f) => dur * f)).catch(() => []) : [];
-  const t = await makeTitle(song ? songContext(source.url, cfg, clip.transcript ?? '') : clip.transcript, cfg.name, pickStyle(styleStats(db)), kind, images);
+  const t = await makeTitle(song ? songContext(source.url, cfg, clip.transcript ?? '') : clip.transcript, cfg.name, pickStyle(styleStats(db)), kind, images, takenTitles(db, source.streamerId, clipId));
   if (t) db.update(clips).set({ title: t.title, ...(keepHook && clip.hook ? {} : { hook: t.hook }), titleStyle: t.style }).where(eq(clips.id, clipId)).run();
   if (notify) enqueue(db, 'review.notify', { clipId });
 }

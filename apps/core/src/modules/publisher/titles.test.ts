@@ -1,7 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { StreamerConfig } from '../../config.ts';
-import { musicPrompt, songContext } from './titles.ts';
+import { avoidLine, isDuplicate, musicPrompt, songContext } from './titles.ts';
+
+test('isDuplicate ignores emoji, case and punctuation', () => {
+  const taken = ['Mumford & Sons and Chris Stapleton take the stage 🔥'];
+  assert.ok(isDuplicate('mumford & sons and chris stapleton take the stage 🎶', taken));
+  assert.ok(isDuplicate('Chris Stapleton and Mumford & Sons take the stage 🔥', taken));
+  assert.ok(!isDuplicate('Chris Stapleton joins Mumford & Sons on stage 🎶', taken));
+  assert.equal(avoidLine([]), '');
+  assert.match(avoidLine(taken), /never one of these: "Mumford/);
+});
 
 test('songContext gives names, never the brief notes', () => {
   const cfg = { campaign: { rules: { hashtags: ['#mumfordandsons', '#cmas'], notes: ['Clip must show crossover sounds even better live'] } } } as unknown as StreamerConfig;
