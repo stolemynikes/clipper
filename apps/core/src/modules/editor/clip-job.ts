@@ -336,7 +336,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
       censor,
       // stack: everything moves down with the centered block; chat sits on the game's bottom edge. Shift capped above the app buttons.
       captionY, chatY: layout.cam ? (dy ? chatTop : captionY > 1300 ? 820 : 1460) : spot ?? 150, burstY: layout.cam ? (dy ? chatTop : 1600) : spot ?? 150, // cam: chat line low on the game, above the tag
-    }), song ? title?.hook : null, hookSpot(lay) ?? undefined));
+    }), song && !(title && 'footageText' in title && title.footageText) ? title?.hook : null, hookSpot(lay) ?? undefined)); // footage with its own caption/@tags: no card on top of it
     // cwd = clip dir + relative forward-slash paths: avoids escaping "E:" inside the ffmpeg filter string.
     const graph = filterGraph(lay, subs, fwd(relative(dir, join(paths.rootDir, 'assets', 'fonts'))),
       twitchChat && burstOn(ch) && (layout.cam || spot != null) ? { at: twitchChat.at, dur: twitchChat.dur, x: 16, y: layout.cam ? (dy ? chatTop : 1564) : spot! } : undefined);

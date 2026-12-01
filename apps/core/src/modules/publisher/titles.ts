@@ -17,7 +17,7 @@ import { frames } from '../judge/judge.ts';
 const log = logger('titles');
 const OLLAMA = process.env.OLLAMA_HOST ?? 'http://127.0.0.1:11434';
 
-export type TitleOut = { title: string; hook: string };
+export type TitleOut = { title: string; hook: string; footageText?: boolean };
 
 /** Clean model output: one line, no tags or hashtags, capped. Throws on empty so the caller uses the fallback. */
 export function cleanTitle(raw: Partial<TitleOut>, max = 70, hookMax = 40): TitleOut {
@@ -46,14 +46,15 @@ export function songContext(url: string, cfg: StreamerConfig, lyrics: string, so
 /** Music page tone for live music: name the artists, say only what the frames and sound show. No drama clickbait. */
 export function musicPrompt(context: string, withFrames = false) {
   return `You write post titles for a music page that shares short vertical clips of live music (TikTok, YouTube Shorts, Reels).
-${withFrames ? 'The images are frames from the clip, in time order. Ignore captions, an @tag or #AD drawn on top: an editor added those.\n' : ''}What is known about this clip:
+${withFrames ? 'The images are frames from the clip, in time order. Text drawn on top (captions, @tags, #AD) is not part of the scene.\n' : ''}What is known about this clip:
 """${context.slice(0, 2000)}"""
 
 Return JSON with:
 - "scene": ${withFrames ? 'what the frames show, one of "stage performance", "backstage", "rehearsal", "at home", "crowd", "on a TV or screen", "other", plus a few words (who, what). A TV or monitor inside a room means "on a TV or screen", even when the TV shows a stage' : '"unknown"'}.
 - "moment": one plain sentence: who does what in this clip, only facts from the ${withFrames ? 'frames and the ' : ''}text above. The file name may hint at the scene (backstage, at home, rehearsal).
 - "title": 30-60 characters, a story hook about what happens in the clip. It must be true for the scene: never call backstage, rehearsal or at-home footage a performance or "live at" an event. Footage of a TV or screen is someone watching the broadcast: say so ("watching ... on TV"), never "live on stage". Only claim what the Sound line or lyrics show: silent, quiet, hush, drops, explodes, gets loud only when the Sound line says so. Never claim crowd, audience, tears or reactions unless the frames show them. Never mention seconds, timestamps or "the N-second mark". Never use the word "crossover". Hashtag names only tell who is who, not what the clip shows. No hashtags. End with exactly one emoji from: 🔥 🎶 🤯.
-- "hook": a title card shown for the first 2 seconds, max 8 words: the artists and the event, e.g. "Mumford & Sons × Chris Stapleton · CMAs". Only names from the text above.`;
+- "hook": a title card shown for the first 2 seconds, max 8 words: the artists and the event, e.g. "Mumford & Sons × Chris Stapleton · CMAs". Names only from the campaign hashtags or the lyrics, never from the file name (it holds uploader notes and typos).${withFrames ? `
+- "footage_text": "yes" if the frames already show text drawn on the video (a caption, subtitle, @tag, hashtag or sticker added on top of the footage), else "no". Text inside the filmed scene (a TV screen, a sign, a logo on the TV) does not count.` : ''}`;
 }
 
 export function titlePrompt(transcript: string, streamer: string, style: TitleStyle = 'mild', top = tweaks().titleExamples ?? []) {
@@ -77,6 +78,13 @@ const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').tri
 export const isDuplicate = (title: string, taken: string[]) => taken.some((t) => norm(t) === norm(title));
 export const avoidLine = (taken: string[]) => taken.length ? `\nThese titles are already used for other clips of this campaign. Write a new one with other words and another angle (who, what, the scene), never one of these: ${taken.slice(0, 30).map((t) => `"${t.replace(/["\n]/g, ' ')}"`).join(', ')}.` : '';
 
+const HOOK_GLUE = new Set(['and', 'x', 'at', 'the', 'live', 'with', 'feat', 'ft', 'on', 'of', 'in']);
+/** Music hook words must come from the hashtags or lyrics, not the file name ("Lainey and Mumford 2 Samy Fakkar" was an uploader's file name). */
+export function hookFromNames(hook: string, context: string): boolean {
+  const known = context.replace(/^File name:.*$/m, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  return hook.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every((w) => HOOK_GLUE.has(w) || known.includes(w));
+}
+
 /** Latest titles of this streamer's other clips, so a new title does not repeat one. */
 export function takenTitles(db: Db, streamerId: number | null, exceptClipId = 0): string[] {
   if (!streamerId) return [];
@@ -92,16 +100,16 @@ export async function generateTitle(transcript: string, streamer: string, model:
     body: JSON.stringify({
       model, stream: false, think: false,
       keep_alive: '2m', // free VRAM soon: Whisper needs it for the next render
-      format: { type: 'object', properties: { ...(kind === 'music' ? { scene: { type: 'string' } } : {}), moment: { type: 'string' }, title: { type: 'string' }, hook: { type: 'string' } }, required: [...(kind === 'music' ? ['scene'] : []), 'moment', 'title', 'hook'] },
+      format: { type: 'object', properties: { ...(kind === 'music' ? { scene: { type: 'string' }, ...(images.length ? { footage_text: { type: 'string' } } : {}) } : {}), moment: { type: 'string' }, title: { type: 'string' }, hook: { type: 'string' } }, required: [...(kind === 'music' ? ['scene'] : []), 'moment', 'title', 'hook'] },
       options: { temperature: 0.7 },
       messages: [{ role: 'user', content: (kind === 'music' ? musicPrompt(transcript, images.length > 0) : titlePrompt(transcript, streamer, style, tw.titleExamples ?? [])) + avoidLine(taken), ...(images.length ? { images } : {}) }],
     }),
   });
   if (!r.ok) throw new Error(`Ollama ${model} failed: ${r.status} ${(await r.text()).slice(0, 200)}`);
   const j = await r.json() as { message?: { content?: string } };
-  const raw = JSON.parse(j.message?.content ?? '{}') as Partial<TitleOut> & { scene?: string };
-  const out = cleanTitle(raw, tw.titleMax, kind === 'music' ? 60 : 40);
-  log.info(`title by ${model} in ${Date.now() - t0} ms${raw.scene ? ` (scene: ${raw.scene.slice(0, 60)})` : ''}`);
+  const raw = JSON.parse(j.message?.content ?? '{}') as Partial<TitleOut> & { scene?: string; footage_text?: string };
+  const out = { ...cleanTitle(raw, tw.titleMax, kind === 'music' ? 60 : 40), ...(raw.footage_text ? { footageText: /^y/i.test(raw.footage_text) } : {}) };
+  log.info(`title by ${model} in ${Date.now() - t0} ms${raw.scene ? ` (scene: ${raw.scene.slice(0, 60)})` : ''}${out.footageText ? ' (footage has text)' : ''}`);
   return out;
 }
 
@@ -113,10 +121,12 @@ export async function makeTitle(transcript: string | null, streamer: string, sty
     const model = loadSettings().titles?.model ?? 'gemma4:12b';
     let out = await generateTitle(transcript, streamer, model, style, kind, images, taken);
     // cleanTitle cuts an over-long title with "…" (the emoji is lost): ask again like a repeat
-    for (let i = 0; i < 2 && (isDuplicate(out.title, taken) || out.title.endsWith('…')); i++) {
-      log.info(`title repeats an earlier one or is too long, asking again: ${out.title}`);
+    const badHook = (o: TitleOut) => kind === 'music' && !hookFromNames(o.hook, transcript);
+    for (let i = 0; i < 2 && (isDuplicate(out.title, taken) || out.title.endsWith('…') || badHook(out)); i++) {
+      log.info(`title repeats, is too long or the hook uses unknown names, asking again: ${out.title} | ${out.hook}`);
       out = await generateTitle(transcript, streamer, model, style, kind, images, [out.title, ...taken]);
     }
+    if (badHook(out)) out = { ...out, hook: '' }; // no card beats a wrong name on screen
     return { ...out, style };
   } catch (e) {
     log.warn(`no title, using the fallback: ${(e as Error).message}`);

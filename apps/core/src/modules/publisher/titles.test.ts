@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { StreamerConfig } from '../../config.ts';
-import { avoidLine, isDuplicate, musicPrompt, songContext } from './titles.ts';
+import { avoidLine, hookFromNames, isDuplicate, musicPrompt, songContext } from './titles.ts';
 
 test('isDuplicate ignores emoji, case and punctuation', () => {
   const taken = ['Mumford & Sons and Chris Stapleton take the stage 🔥'];
@@ -28,4 +28,12 @@ test('musicPrompt asks for the scene and bans timestamps', () => {
   assert.match(p, /Never mention seconds/);
   assert.match(p, /on a TV or screen/);
   assert.doesNotMatch(musicPrompt('ctx'), /frames from the clip/);
+});
+
+test('hookFromNames rejects names from the file name', () => {
+  const ctx = 'File name: Lainey and Mumford 2 Samy Fakkar\nNames from the campaign hashtags: #laineywilson #mumfordandsons #chrisstapleton #cmas\nLyrics heard: (none)';
+  assert.ok(hookFromNames('Lainey × Mumford & Sons · CMAs', ctx));
+  assert.ok(hookFromNames('Mumford & Sons x Chris Stapleton · CMAs', ctx));
+  assert.ok(!hookFromNames('Lainey and Mumford 2 Samy Fakkar · CMAs', ctx));
+  assert.ok(!hookFromNames('Lainey and Mumford 2 · CMAs', ctx));
 });
