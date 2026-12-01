@@ -17,7 +17,7 @@ import { frames } from '../judge/judge.ts';
 const log = logger('titles');
 const OLLAMA = process.env.OLLAMA_HOST ?? 'http://127.0.0.1:11434';
 
-export type TitleOut = { title: string; hook: string; footageText?: boolean };
+export type TitleOut = { title: string; hook: string; footageText?: boolean; scene?: string };
 
 /** Clean model output: one line, no tags or hashtags, capped. Throws on empty so the caller uses the fallback. */
 export function cleanTitle(raw: Partial<TitleOut>, max = 70, hookMax = 40): TitleOut {
@@ -73,16 +73,22 @@ Return JSON with:
 - "hook": max 6 words shown on screen in the first second, same language, a teaser that makes people stay (not the same words as the title). Vary the wording: avoid "actually".`;
 }
 
-const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').sort().join(' ');
-/** Same words in any order ("A and B take the stage" = "B and A take the stage"), ignoring emoji, case and punctuation. */
-export const isDuplicate = (title: string, taken: string[]) => taken.some((t) => norm(t) === norm(title));
+const words = (t: string) => new Set(t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+/** Same or nearly the same words in any order ("The raw energy of this CMA stage collaboration" = "The pure energy of ..."): 70%+ shared, ignoring emoji, case and punctuation. */
+export const isDuplicate = (title: string, taken: string[]) => {
+  const a = words(title);
+  return taken.some((t) => { const b = words(t), shared = [...a].filter((w) => b.has(w)).length; return shared / (a.size + b.size - shared || 1) >= 0.7; });
+};
 export const avoidLine = (taken: string[]) => taken.length ? `\nThese titles are already used for other clips of this campaign. Write a new one with other words and another angle (who, what, the scene), never one of these: ${taken.slice(0, 30).map((t) => `"${t.replace(/["\n]/g, ' ')}"`).join(', ')}.` : '';
 
 const HOOK_GLUE = new Set(['and', 'x', 'at', 'the', 'live', 'with', 'feat', 'ft', 'on', 'of', 'in']);
-/** Music hook words must come from the hashtags or lyrics, not the file name ("Lainey and Mumford 2 Samy Fakkar" was an uploader's file name). */
-export function hookFromNames(hook: string, context: string): boolean {
-  const known = context.replace(/^File name:.*$/m, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-  return hook.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every((w) => HOOK_GLUE.has(w) || known.includes(w));
+/** Music hook words must come from the hashtags or lyrics, not the file name ("Lainey and Mumford 2 Samy Fakkar" was an uploader's file name),
+ *  and names must be in the scene the model saw (a rehearsal with Lainey Wilson got "Mumford & Sons × Chris Stapleton" from the hashtags). */
+export function hookFromNames(hook: string, context: string, scene = ''): boolean {
+  const squash = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const known = squash(context.replace(/^File name:.*$/m, '')), seen = squash(scene);
+  // shortcut: words of 4 letters or less pass the scene check (CMAs, BET, live); a short first name ("Ella") slips through, list event tags if that bites.
+  return hook.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).every((w) => HOOK_GLUE.has(w) || (known.includes(w) && (!seen || w.length <= 4 || seen.includes(w))));
 }
 
 /** Latest titles of this streamer's other clips, so a new title does not repeat one. */
@@ -108,7 +114,7 @@ export async function generateTitle(transcript: string, streamer: string, model:
   if (!r.ok) throw new Error(`Ollama ${model} failed: ${r.status} ${(await r.text()).slice(0, 200)}`);
   const j = await r.json() as { message?: { content?: string } };
   const raw = JSON.parse(j.message?.content ?? '{}') as Partial<TitleOut> & { scene?: string; footage_text?: string };
-  const out = { ...cleanTitle(raw, tw.titleMax, kind === 'music' ? 60 : 40), ...(raw.footage_text ? { footageText: /^y/i.test(raw.footage_text) } : {}) };
+  const out = { ...cleanTitle(raw, tw.titleMax, kind === 'music' ? 60 : 40), ...(raw.footage_text ? { footageText: /^y/i.test(raw.footage_text) } : {}), ...(raw.scene && images.length ? { scene: raw.scene } : {}) };
   log.info(`title by ${model} in ${Date.now() - t0} ms${raw.scene ? ` (scene: ${raw.scene.slice(0, 60)})` : ''}${out.footageText ? ' (footage has text)' : ''}`);
   return out;
 }
@@ -121,7 +127,7 @@ export async function makeTitle(transcript: string | null, streamer: string, sty
     const model = loadSettings().titles?.model ?? 'gemma4:12b';
     let out = await generateTitle(transcript, streamer, model, style, kind, images, taken);
     // cleanTitle cuts an over-long title with "…" (the emoji is lost): ask again like a repeat
-    const badHook = (o: TitleOut) => kind === 'music' && !hookFromNames(o.hook, transcript);
+    const badHook = (o: TitleOut) => kind === 'music' && !hookFromNames(o.hook, transcript, o.scene);
     for (let i = 0; i < 2 && (isDuplicate(out.title, taken) || out.title.endsWith('…') || badHook(out)); i++) {
       log.info(`title repeats, is too long or the hook uses unknown names, asking again: ${out.title} | ${out.hook}`);
       out = await generateTitle(transcript, streamer, model, style, kind, images, [out.title, ...taken]);

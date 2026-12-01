@@ -35,8 +35,8 @@ export function fallbackTitle(transcript: string | null, streamer: string): stri
 /** Per-platform text: YouTube has a 100-char title plus description, TikTok one caption. */
 export function postText(platform: AccountPlatform, o: { title: string; streamer: string; tag: string; disclosure: string | null; extra?: string[]; hashtags?: string[]; source?: string; quote?: string }) {
   const req = [...new Map([o.disclosure, o.tag, `#${o.streamer.replace(/\W/g, '')}`, ...(o.hashtags ?? []), platform === 'youtube' ? '#shorts' : platform === 'instagram' ? '#reels' : '#fyp'].filter(Boolean).map((h) => [String(h).toLowerCase(), h])).values()] as string[]; // campaign hashtags are required; one copy each
-  // Approved study hashtags go last, so a length cap can only cut them, never the required ones.
-  const tags = [...req, ...(o.extra ?? []).filter((h) => !req.some((r) => r.toLowerCase() === h.toLowerCase()))].join(' ');
+  // Approved study hashtags go last and only while the post has under 5 tags: cuts hit them, never the required ones.
+  const tags = [...req, ...(o.extra ?? []).filter((h) => !req.some((r) => r.toLowerCase() === h.toLowerCase())).slice(0, Math.max(0, 5 - req.length))].join(' ');
   return platform === 'youtube'
     ? { title: o.title.slice(0, 100), description: [o.quote && `"${o.quote}"`, o.source && `Clip from: ${o.source}`, tags].filter(Boolean).join('\n\n') } // quote = real words from the clip, never made up
     : { title: `${o.title} ${tags}`.slice(0, 2200), description: '' };

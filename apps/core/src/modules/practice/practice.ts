@@ -4,8 +4,8 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { basename, join } from 'node:path';
 import { activeStreamers, loadSettings } from '../../config.ts';
 import { STYLES } from '../editor/subtitles.ts';
-import { weeklyInsights } from '../learner/weekly.ts';
-import { activeProposals, isLength, kindFor, seedProposals, seedStudy } from './proposals.ts';
+import { savedTags, weeklyInsights } from '../learner/weekly.ts';
+import { activeProposals, isLength, kindFor, seedProposals, seedStudy, seedTags } from './proposals.ts';
 import { sourceContext } from '../vod-clipper/analyze.ts';
 import type { Db } from '../../db/client.ts';
 import { moments, sources } from '../../db/schema.ts';
@@ -150,6 +150,7 @@ export async function practiceTick(db: Db, now = new Date()) {
   morning(db, now);
   { const style = loadSettings().clip.captionStyle ?? 'bold'; seedProposals({ per: STYLES[style].per, style, weeklyPer: weeklyInsights().wordsPerLine }); } // idempotent by id: new seeds (e.g. length) join an existing proposals.json
   seedStudy(weeklyInsights(activeStreamers().map((s) => s.name)));
+  seedTags(savedTags());
   if (practiceHeld() || busy(db, "'practice.analyze','practice.render','practice.judge'")) return;
   if (freeGb() < 100) {
     setPractice(false);

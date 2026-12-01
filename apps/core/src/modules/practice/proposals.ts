@@ -176,6 +176,17 @@ export function seedStudy(study: { at: string | null; titles: string[]; hashtags
   if (study.sourceShare != null && study.sourceShare >= 0.4) addProposal({ id: `desc-source-${day}`, title: 'Link the stream in the YouTube description', why: `${Math.round(study.sourceShare * 100)}% of this week's top gaming Shorts credit the source stream in the description ("Clip from: twitch.tv/..."). Now the description has only hashtags.`, change: { descSource: true }, evidence: note });
 }
 
+/** Music and talk: the 2 best-scoring hashtags of the daily study's top Shorts become a proposal per kind; the owner approves (an artist or show tag on another artist's clip misleads). Gaming uses seedStudy's neutral list. */
+export function seedTags(saved: Partial<Record<Kind, { at: string; tags: { tag: string; shorts: number; channels: number }[] }>>) {
+  for (const kind of ['music', 'talk'] as Kind[]) {
+    const s = saved[kind], top = s?.tags.slice(0, 2) ?? [];
+    if (!s || !top.length) continue;
+    addProposal({ id: `hashtags-${kind}-${s.at.slice(0, 10)}`, kind, title: `Add ${top.map((t) => t.tag).join(' ')}`,
+      why: `Most-used hashtags in today's top ${kind} Shorts (${top.map((t) => `${t.tag}: ${t.shorts} Shorts, ${t.channels} channels`).join('; ')}). Added after the campaign tags and #ad, never instead of them, and only while a post has under 5 hashtags. Approve only if they fit every clip of this kind.`,
+      change: { hashtags: top.map((t) => t.tag) }, evidence: 'From the daily study, not tested: real views after posting measure it.' });
+  }
+}
+
 /** Untested proposal from a study or the learner; waits for the owner ("ready"). Same id twice is ignored. */
 const studyKind = (id: string) => id.replace(/-\d{4}-\d{2}-\d{2}$/, '');
 /** A newer study run replaces its older undecided proposal of the same kind ("titles-2026-11-28" -> "titles-2026-11-29"), in place.
@@ -188,7 +199,7 @@ export function supersede(ps: Proposal[], id: string): boolean {
   return true;
 }
 
-export function addProposal(p: Pick<Proposal, 'id' | 'title' | 'why' | 'change' | 'evidence'>) {
+export function addProposal(p: Pick<Proposal, 'id' | 'title' | 'why' | 'change' | 'evidence' | 'kind'>) {
   const ps = proposals();
   if (ps.some((x) => x.id === p.id)) return false;
   if (!supersede(ps, p.id)) return false;

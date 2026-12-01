@@ -37,3 +37,16 @@ test('hookFromNames rejects names from the file name', () => {
   assert.ok(!hookFromNames('Lainey and Mumford 2 Samy Fakkar · CMAs', ctx));
   assert.ok(!hookFromNames('Lainey and Mumford 2 · CMAs', ctx));
 });
+
+test('hookFromNames needs the names in the scene the model saw', () => {
+  const ctx = 'File name: x\nNames from the campaign hashtags: #mumfordandsons #chrisstapleton #cmas\nLyrics heard: (none)';
+  assert.ok(!hookFromNames('Mumford & Sons × Chris Stapleton · CMAs', ctx, 'rehearsal, Lainey Wilson and Mumford & Sons'));
+  assert.ok(hookFromNames('Mumford & Sons · CMAs', ctx, 'rehearsal, Lainey Wilson and Mumford & Sons'));
+  assert.ok(hookFromNames('Mumford & Sons × Chris Stapleton · CMAs', ctx, 'stage performance, Mumford & Sons and Chris Stapleton'));
+});
+
+test('isDuplicate catches near-same titles', () => {
+  const taken = ['The raw energy of this CMA stage collaboration 🎶'];
+  assert.ok(isDuplicate('The pure energy of this CMA stage collaboration 🎶', taken));
+  assert.ok(!isDuplicate('Watching the incredible performance on TV 🎶', taken));
+});
