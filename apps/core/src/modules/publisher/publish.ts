@@ -43,7 +43,8 @@ export function postText(platform: AccountPlatform, o: { title: string; streamer
   const extra = [...new Map((o.extra ?? []).filter((h) => !req.some((r) => r.toLowerCase() === h.toLowerCase())).map((h) => [h.toLowerCase(), h])).values()];
   const tags = [...req, ...extra.slice(0, Math.max(0, Math.min(3, cap - req.filter(isHash).length)))].join(' ');
   return platform === 'youtube'
-    ? { title: o.title.slice(0, 100), description: [o.quote && `"${o.quote}"`, o.source && `Clip from: ${o.source}`, tags].filter(Boolean).join('\n\n') } // quote = real words from the clip, never made up
+    // #ad opens the description (CR FTC Terms 4.3(b): at or near the top, not behind "more"); quote = real words from the clip, never made up
+    ? { title: o.title.slice(0, 100), description: [o.disclosure, o.quote && `"${o.quote}"`, o.source && `Clip from: ${o.source}`, tags.split(' ').filter((h) => h !== o.disclosure).join(' ')].filter(Boolean).join('\n\n') }
     : { title: `${o.title} ${tags}`.slice(0, 2200), description: '' };
 }
 

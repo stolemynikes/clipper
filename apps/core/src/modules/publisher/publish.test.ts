@@ -16,7 +16,7 @@ test('post text carries disclosure and tag on every platform', () => {
   const o = { title: 'He hit the shot', streamer: 'Clix', tag: '@Clix', disclosure: '#ad' };
   const yt = postText('youtube', o);
   assert.equal(yt.title, 'He hit the shot');
-  assert.match(yt.description, /^#ad @Clix #Clix #shorts$/);
+  assert.equal(yt.description, '#ad\n\n@Clix #Clix #shorts'); // #ad on top, above the fold
   assert.equal(postText('tiktok', o).title, 'He hit the shot #ad @Clix #Clix #fyp');
   assert.equal(postText('youtube', { ...o, title: 'x'.repeat(150) }).title.length, 100);
   assert.equal(postText('tiktok', { ...o, hashtags: ['#CLIX', '#ClixClips'] }).title, 'He hit the shot #ad @Clix #CLIX #ClixClips #fyp'); // campaign hashtags required, no duplicates
@@ -156,5 +156,5 @@ test('title examples lose hashtags and "| Channel" tails', async () => {
 
 test('postText: YouTube description opens with a real quote from the clip', () => {
   const d = postText('youtube', { title: 'He hit the shot', streamer: 'Clix', tag: '@Clix', disclosure: '#ad', quote: 'no way that just happened', source: 'https://www.twitch.tv/clix' }).description;
-  assert.equal(d, '"no way that just happened"\n\nClip from: https://www.twitch.tv/clix\n\n#ad @Clix #Clix #shorts');
+  assert.equal(d, '#ad\n\n"no way that just happened"\n\nClip from: https://www.twitch.tv/clix\n\n@Clix #Clix #shorts');
 });
