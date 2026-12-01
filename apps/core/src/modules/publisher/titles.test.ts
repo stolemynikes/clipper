@@ -1,0 +1,22 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { StreamerConfig } from '../../config.ts';
+import { musicPrompt, songContext } from './titles.ts';
+
+test('songContext gives names, never the brief notes', () => {
+  const cfg = { campaign: { rules: { hashtags: ['#mumfordandsons', '#cmas'], notes: ['Clip must show crossover sounds even better live'] } } } as unknown as StreamerConfig;
+  const ctx = songContext('E:/x/at home-pov.MOV', cfg, '');
+  assert.match(ctx, /at home-pov/);
+  assert.match(ctx, /#mumfordandsons #cmas/);
+  assert.doesNotMatch(ctx, /crossover|even better live/);
+  assert.match(ctx, /Lyrics heard: \(none\)/);
+});
+
+test('musicPrompt asks for the scene and bans timestamps', () => {
+  const p = musicPrompt('ctx', true);
+  assert.match(p, /frames from the clip/);
+  assert.match(p, /backstage/);
+  assert.match(p, /Never mention seconds/);
+  assert.match(p, /on a TV or screen/);
+  assert.doesNotMatch(musicPrompt('ctx'), /frames from the clip/);
+});

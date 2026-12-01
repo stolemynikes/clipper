@@ -19,7 +19,8 @@ import { findDuplicate } from '../compliance/duplicate.ts';
 import { accountStats } from '../../review/setup.ts';
 import { captionSpot, chatSpot, coldOpenArgs, jumpCutArgs, jumpCuts, parseSilence, SILENCE_AF, duckFilter, faceTrouble, ffmpegArgs, filterGraph, followPath, hookSpot, type Layout, quietMusic, speechInMusic, duckMixArgs, type Rect, stackTop, teaserSpan } from './render.ts';
 import { buildAss, type Word } from './subtitles.ts';
-import { makeTitle } from '../publisher/titles.ts';
+import { makeTitle, songContext } from '../publisher/titles.ts';
+import { frames } from '../judge/judge.ts';
 import { pickStyle, styleStats } from '../learner/title-style.ts';
 import { transcribe } from './whisper.ts';
 import { activeProposals, proposals, type Change, isLength, kindFor, tweaks } from '../practice/proposals.ts';
@@ -57,12 +58,6 @@ export function soundFacts(db: number[]): string {
   if (at >= 0) out.push(`the music swells ${Math.round(rise)} dB louder at ${at}s`);
   if (!out.some((f) => f.includes('silence'))) out.push('the sound never drops out (no silent moment)');
   return `Sound (measured): ${out.join('; ')}.`;
-}
-
-/** What the title model may name for a performance: file name, the brief's tags and notes, lyrics heard, measured sound. */
-function songContext(url: string, cfg: StreamerConfig, lyrics: string, sound: string) {
-  const r = cfg.campaign?.rules as { hashtags?: unknown; notes?: unknown } | undefined;
-  return `File: ${basename(url).replace(/\.\w+$/, '')}\nBrief: ${JSON.stringify({ hashtags: r?.hashtags, notes: r?.notes })}\n${sound}\nLyrics heard: ${lyrics}`;
 }
 
 /** Cam box + content crop per clip (cams differ per streamer and per scene), measured on the kept part [start, end]. */
@@ -278,7 +273,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const calm = matchChat(t.words, chatLines).map((c) => ({ ...c, s: Math.max(0, c.s - lead), e: Math.min(c.e, cut) - lead })).filter((c) => c.e > 0.5 && c.s < durationSec); // burst off: only reacted-to cards
 
   const genre = isFootage(cfg) && cfg.genre ? GENRES[cfg.genre] : undefined;
-  const title = look ? (prev?.hook ? { title: prev.title ?? '', hook: prev.hook, style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(song ? songContext(source.url, cfg, transcript, soundFacts((await loudness(src, 1).catch(() => [])).slice(Math.floor(lead), Math.ceil(cut)))) : transcript, cfg.name, pickStyle(styleStats(db)), kind); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
+  const title = look ? (prev?.hook ? { title: prev.title ?? '', hook: prev.hook, style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(song ? songContext(source.url, cfg, transcript, soundFacts((await loudness(src, 1).catch(() => [])).slice(Math.floor(lead), Math.ceil(cut)))) : transcript, cfg.name, pickStyle(styleStats(db)), kind, song ? await frames(src, cut - lead, 360, [0.2, 0.5, 0.8].map((f) => lead + (cut - lead) * f)).catch(() => []) : []); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
   const sfx = (music?.sfx ?? []).map(([a, b, w]) => [a - lead, b - lead, w] as [number, number, string]).filter(([a]) => a >= 0);
   // A flagged stem ducks the whole window: per-frame stem spans miss frames between runs (moment 965 kept a loud song at 4-6 s).
   const musicRel = (isFootage(cfg) ? [] : [...music?.musicSec ?? [], ...((music?.stemRatio ?? 0) >= MUSIC_WARN ? [[lead, cut] as [number, number]] : [])]).map(([a, b]) => [Math.max(0, a - lead), b - lead] as [number, number]).filter(([, b]) => b > 0);

@@ -117,12 +117,16 @@ function overview(db: Db) {
 function review(db: Db) {
   const best = bestScores(db), busy = swapping(db), camps = new Map(allStreamers().map((s) => [s.name, s])), on = loadSettings().platforms;
   return pendingClips(db).map(({ clip, moment, source, streamer }) => {
-    const sig = (moment.signals ?? {}) as Record<string, number>, c = camps.get(streamer.name)?.campaign;
+    const sig = (moment.signals ?? {}) as Record<string, number>, cfg = camps.get(streamer.name), c = cfg?.campaign;
+    const platforms = (Array.isArray(c?.rules?.platforms) ? c.rules.platforms : []).map(String).filter((p) => on[p as keyof typeof on]);
+    // What each post will say under the video: TikTok/IG caption, YouTube description (its title is the clip title).
+    // No platform on yet: still preview the YouTube description so it can be checked before switching one on.
+    const captions = cfg ? Object.fromEntries((platforms.length ? platforms : ['youtube']).map((p) => { const t = clipText(clip, cfg, p as AccountPlatform).text; return [p, p === 'youtube' ? t.description : t.title]; })) : {};
     return {
       id: clip.id, streamer: streamer.name, seconds: Math.round(clip.durationSec ?? 0), at: clip.createdAt.getTime(), title: clip.title, hook: clip.hook,
       strength: rating(moment.score, best.get(source.id) ?? 0, sig.layoutPenalty ?? 0), reasons: reasons(sig),
       warnings: (clip.compliance?.warnings ?? []) as string[], source: `${source.url}?t=${Math.floor(moment.startSec)}s`,
-      platforms: (Array.isArray(c?.rules?.platforms) ? c.rules.platforms : []).map(String).filter((p) => on[p as keyof typeof on]), tag: camps.get(streamer.name)?.tag ?? null, maxSec: c?.maxSec ?? null,
+      platforms, captions, tag: cfg?.tag ?? null, maxSec: c?.maxSec ?? null,
       look: (clip.compliance?.look ?? null) as string | null, swapping: busy.has(moment.id), v: existsSync(clip.filePath) ? Math.round(statSync(clip.filePath).mtimeMs) : 0, // v: new video after a swap // platforms: only where the publisher posts
     };
   });

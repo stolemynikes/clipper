@@ -129,6 +129,17 @@ export function Review({ focus }: { focus?: number }) {
               <span className="text-[13px] text-f">Each gets its own title and caption.</span>
             </section>
           </div>
+          {Object.keys(c.captions ?? {}).length ? (
+            <section className="card flex flex-col gap-3 min-w-0">
+              <h2 className="text-[17px] font-semibold m-0">Caption</h2>
+              {Object.entries(c.captions ?? {}).map(([p, text]) => (
+                <div key={p} className="flex flex-col gap-1 min-w-0">
+                  <span className="kicker">{PLATFORM[p] ?? p}{p === 'youtube' ? ' · description' : ''}</span>
+                  <p className="m-0 text-[15px] whitespace-pre-wrap break-words">{text || <span className="text-f">Empty</span>}</p>
+                </div>
+              ))}
+            </section>
+          ) : null}
           <div className="grid grid-cols-[1fr_auto_1fr] gap-3 mt-auto fixed bottom-20 inset-x-0 z-30 px-4 py-3 bg-bg/95 backdrop-blur border-t-1 border-line md:static md:p-0 md:bg-transparent md:backdrop-blur-none md:border-0">
             <button className="btn big" disabled={busy || c.swapping} onClick={() => decide(false)}><Icon name="x" />Skip <span className="kbd hidden md:inline">S</span></button>
             <button className="btn big" disabled={busy || list.length < 2} onClick={defer} aria-label="Later: review this clip at the end"><Icon name="clock" /><span className="hidden md:inline">Later</span> <span className="kbd hidden md:inline">L</span></button>

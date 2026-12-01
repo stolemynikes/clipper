@@ -18,7 +18,7 @@ export interface Overview {
 }
 export interface ReviewClip {
   id: number; streamer: string; seconds: number; at: number; title: string | null; hook: string | null; strength: number;
-  reasons: string[]; warnings: string[]; source: string; platforms: string[]; tag: string | null; maxSec: number | null;
+  reasons: string[]; warnings: string[]; source: string; platforms: string[]; captions?: Record<string, string>; tag: string | null; maxSec: number | null;
   look: 'zoom' | 'whole' | 'none' | null; swapping: boolean; v: number; // look: none = no cam scene, one layout only; null = rendered before looks were stored
 }
 
