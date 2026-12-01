@@ -179,7 +179,7 @@ export function seedStudy(study: { at: string | null; titles: string[]; hashtags
 /** Music and talk: the 2 best-scoring hashtags of the daily study's top Shorts become a proposal per kind; the owner approves (an artist or show tag on another artist's clip misleads). Gaming uses seedStudy's neutral list. */
 export function seedTags(saved: Partial<Record<Kind, { at: string; tags: { tag: string; shorts: number; channels: number }[] }>>) {
   for (const kind of ['music', 'talk'] as Kind[]) {
-    const s = saved[kind], top = s?.tags.slice(0, 2) ?? [];
+    const s = saved[kind], top = s?.tags.filter((t) => t.shorts >= 5 && t.channels >= 4).slice(0, 2) ?? []; // broad use across many channels: a single show, artist or game rarely gets there in one day
     if (!s || !top.length) continue;
     addProposal({ id: `hashtags-${kind}-${s.at.slice(0, 10)}`, kind, title: `Add ${top.map((t) => t.tag).join(' ')}`,
       why: `Most-used hashtags in today's top ${kind} Shorts (${top.map((t) => `${t.tag}: ${t.shorts} Shorts, ${t.channels} channels`).join('; ')}). Added after the campaign tags and #ad, never instead of them, and only while a post has under 5 hashtags. Approve only if they fit every clip of this kind.`,

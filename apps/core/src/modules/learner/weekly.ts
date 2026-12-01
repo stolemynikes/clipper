@@ -35,7 +35,7 @@ export async function weeklyShorts() {
       setNow({ what: `Finding popular ${name} Shorts`, kind, step: 'Searching YouTube', done: 0, total: 0 });
       // relevanceLanguage only ranks; keep Shorts whose uploader set English audio (unset = unknown, skipped).
       const found = await topShorts(c.query, new Date(Date.now() - 2 * DAY), 50, { ...(c.category && { videoCategoryId: c.category }), relevanceLanguage: 'en', regionCode: 'US' });
-      try { saveTagScores(kind, tagScores(found)); } catch (e) { log.warn(`weekly: hashtag scores skipped: ${(e as Error).message.slice(0, 120)}`); }
+      try { saveTagScores(kind, tagScores(found, c.query)); } catch (e) { log.warn(`weekly: hashtag scores skipped: ${(e as Error).message.slice(0, 120)}`); }
       const tops = found.filter((x) => x.lang.startsWith('en')).slice(0, c.top);
       const picks: Picked[] = tops.map((v) => ({ v, kind, group: 'top' }));
       const seen = studied(kind), channels = [...new Set(tops.map((v) => v.channelId))].slice(0, 8);
@@ -119,17 +119,19 @@ export function genericHashtags(shorts: Pick<ShortFacts, 'channel' | 'hashtags'>
     .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([h]) => `#${h}`);
 }
 
-const ALWAYS = new Set(['shorts', 'short', 'youtubeshorts', 'shortsfeed', 'shortsvideo', 'fyp', 'foryou', 'foryoupage', 'reels', 'viral', 'trending', 'subscribe']); // added by us, or no reach of their own
+const ALWAYS = new Set(['shorts', 'short', 'youtubeshorts', 'shortsfeed', 'shortsvideo', 'fyp', 'foryou', 'foryoupage', 'reels', 'viral', 'trending', 'subscribe', 'shortvideo', 'ytshorts', 'trendingshorts', 'youtube', 'viralvideo', 'viralshorts', 'shortsviral', 'explore', 'explorepage', 'video', 'clips', 'viralclips']); // added by us, or no reach of their own
 const tagFile = () => join(paths.dataDir, 'study', 'hashtags.json');
 export type TagScore = { tag: string; score: number; shorts: number; channels: number };
 
 /** Hashtags in title + description of the top Shorts, weighted by log views; 3+ Shorts from 2+ channels, minus channel names and filler. Only tag + score is kept (API policy: no titles or descriptions past 30 days). */
-export function tagScores(shorts: Pick<Short, 'title' | 'description' | 'channel' | 'views'>[], max = 10): TagScore[] {
+export function tagScores(shorts: Pick<Short, 'title' | 'description' | 'channel' | 'views' | 'lang'>[], query = '', max = 10): TagScore[] {
   const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const echo = norm(query); // the search matched this text, so its tag is inflated
+  shorts = shorts.filter((f) => f.lang.startsWith('en')); // our posts are English: other-language tags only add noise
   const banned = shorts.map((f) => norm(f.channel)).filter((n) => n.length >= 3);
   const acc = new Map<string, { score: number; shorts: number; ch: Set<string> }>();
   for (const f of shorts) for (const h of new Set((`${f.title} ${f.description}`.match(/#[\p{L}\p{N}_]+/gu) ?? []).map(norm))) {
-    if (h.length < 3 || ALWAYS.has(h) || banned.some((b) => h.includes(b) || b.includes(h))) continue;
+    if (h.length < 3 || ALWAYS.has(h) || h === echo || banned.some((b) => h.includes(b) || b.startsWith(h))) continue; // startsWith: #joerogan on "Joe Rogan Clips"; a generic #podcast on "X Podcast" stays
     const a = acc.get(h) ?? { score: 0, shorts: 0, ch: new Set<string>() };
     a.score += Math.log10(f.views + 10); a.shorts++; a.ch.add(f.channel); acc.set(h, a);
   }
