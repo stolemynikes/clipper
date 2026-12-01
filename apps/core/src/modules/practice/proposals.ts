@@ -17,6 +17,7 @@ export type Change = {
   duckVol?: number; deadAirSec?: number; lufs?: number; // sound: the frame judge cannot hear, so these come from the sound study (untested)
   postWindow?: [number, number]; descSource?: boolean; // post hours (US Eastern) and a source link line in the YouTube description, from the weekly study
   hashtags?: string[]; titleMax?: number; // metadata from the weekly study: added after the required tags, never instead of them
+  campaignTags?: Record<string, string[]>; // per streamer: hashtags top Shorts about that campaign's topic use; first of the extra tags
   hookTitle?: boolean; // burn the hook in as an on-screen title, payoff word yellow (top clipper Shorts, 8/13)
   sfxCaptions?: boolean; // *LAUGHS* / *SCREAMS* above the captions where YAMNet hears it
   speakerColors?: boolean; // caption colour per speaker when 2+ people are on screen (diarize.py)
@@ -61,7 +62,8 @@ export const activeProposals = (max = 6, kind?: Kind) => proposals().filter((p) 
 export const tweaks = (ps = proposals(), kind: Kind = 'gaming'): Change =>
   ps.filter((p) => p.status === 'approved' && !p.off && kindOf(p) === kind).sort((a, b) => (a.decided ?? 0) - (b.decided ?? 0))
     // gameCrop is per streamer: merge it, else approving one streamer's crop drops another's
-    .reduce<Change>((t, p) => ({ ...t, ...p.change, ...(p.change.gameCrop && { gameCrop: { ...t.gameCrop, ...p.change.gameCrop } }) }), {});
+    .reduce<Change>((t, p) => ({ ...t, ...p.change, ...(p.change.gameCrop && { gameCrop: { ...t.gameCrop, ...p.change.gameCrop } }),
+      ...(p.change.campaignTags && { campaignTags: { ...t.campaignTags, ...p.change.campaignTags } }) }), {});
 
 /** Wins of the proposal (a "same" counts half) with a 95% Wilson interval. null below MIN_PAIRS. */
 export function score(p: Pick<Proposal, 'pairs'>) {
@@ -177,13 +179,23 @@ export function seedStudy(study: { at: string | null; titles: string[]; hashtags
 }
 
 /** Music and talk: the 2 best-scoring hashtags of the daily study's top Shorts become a proposal per kind; the owner approves (an artist or show tag on another artist's clip misleads). Gaming uses seedStudy's neutral list. */
-export function seedTags(saved: Partial<Record<Kind, { at: string; tags: { tag: string; shorts: number; channels: number }[] }>>) {
+export function seedTags(saved: Record<string, { at: string; tags: { tag: string; shorts: number; channels: number }[] }>, streamers: StreamerConfig[] = []) {
+  const broad = (t: { shorts: number; channels: number }) => t.shorts >= 5 && t.channels >= 4; // broad use across many channels over the last 7 days: a one-off show, artist or game rarely gets there
+  const note = 'Added after the campaign tags and #ad, never instead of them; at most 3 extra tags a post (Instagram: 5 tags in total).';
   for (const kind of ['music', 'talk'] as Kind[]) {
-    const s = saved[kind], top = s?.tags.filter((t) => t.shorts >= 5 && t.channels >= 4).slice(0, 2) ?? []; // broad use across many channels: a single show, artist or game rarely gets there in one day
+    const s = saved[kind], top = s?.tags.filter(broad).slice(0, 3) ?? [];
     if (!s || !top.length) continue;
     addProposal({ id: `hashtags-${kind}-${s.at.slice(0, 10)}`, kind, title: `Add ${top.map((t) => t.tag).join(' ')}`,
-      why: `Most-used hashtags in today's top ${kind} Shorts (${top.map((t) => `${t.tag}: ${t.shorts} Shorts, ${t.channels} channels`).join('; ')}). Added after the campaign tags and #ad, never instead of them, and only while a post has under 5 hashtags. Approve only if they fit every clip of this kind.`,
+      why: `Most-used hashtags in top ${kind} Shorts of the last 7 days (${top.map((t) => `${t.tag}: ${t.shorts} Shorts, ${t.channels} channels`).join('; ')}). ${note} Approve only if they fit every clip of this kind.`,
       change: { hashtags: top.map((t) => t.tag) }, evidence: 'From the daily study, not tested: real views after posting measure it.' });
+  }
+  for (const c of streamers) {
+    const s = saved[`campaign:${c.name}`], req = ((c.campaign?.rules?.hashtags as unknown[] | undefined) ?? []).map((h) => String(h).toLowerCase());
+    const top = s?.tags.filter((t) => broad(t) && !req.includes(t.tag)).slice(0, 3) ?? [];
+    if (!s || !top.length) continue;
+    addProposal({ id: `hashtags-${c.name}-${s.at.slice(0, 10)}`, kind: kindFor(c), title: `${c.name}: add ${top.map((t) => t.tag).join(' ')}`,
+      why: `Most-used hashtags in top Shorts about this campaign's topic, last 7 days (${top.map((t) => `${t.tag}: ${t.shorts} Shorts, ${t.channels} channels`).join('; ')}). Only on ${c.name} clips. ${note}`,
+      change: { campaignTags: { [c.name]: top.map((t) => t.tag) } }, evidence: 'From the daily study, not tested: real views after posting measure it.' });
   }
 }
 

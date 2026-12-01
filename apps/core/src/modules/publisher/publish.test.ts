@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountFits, campaignAllows, kindOf, parsePostUrl, fallbackTitle, nextDay, pickAccounts, politicsBlocked, postText } from './publish.ts';
+import { accountFits, baseTags, campaignAllows, kindOf, parsePostUrl, fallbackTitle, nextDay, pickAccounts, politicsBlocked, postText } from './publish.ts';
 import { chunk } from '../tracker/track.ts';
 
 test('fallback title: first sentence, capped, no angle brackets', () => {
@@ -97,7 +97,15 @@ test('politics blocked on TikTok and X only', () => {
 test('study hashtags go after the required tags and never duplicate them', () => {
   const o = { title: 'He hit the shot', streamer: 'Clix', tag: '@Clix', disclosure: '#ad', extra: ['#gaming', '#CLIX'] };
   assert.equal(postText('tiktok', o).title, 'He hit the shot #ad @Clix #Clix #fyp #gaming');
-  assert.equal(postText('tiktok', { ...o, hashtags: ['#cmas'] }).title, 'He hit the shot #ad @Clix #Clix #cmas #fyp'); // 5 required: no study tags
+  const many = { ...o, hashtags: ['#cmas'], extra: ['#livemusic', '#LiveMusic', '#a1', '#b2', '#c3'] };
+  assert.equal(postText('tiktok', many).title, 'He hit the shot #ad @Clix #Clix #cmas #fyp #LiveMusic #a1 #b2'); // at most 3 extra, one copy each
+  assert.equal(postText('instagram', many).title, 'He hit the shot #ad @Clix #Clix #cmas #reels'); // Instagram: 5 tags in total
+});
+
+test('baseTags: niche tags per account type, none that name a game or genre the clip may not show', () => {
+  assert.deepEqual(baseTags({ platform: 'twitch' }), ['#twitch', '#twitchclips']);
+  assert.deepEqual(baseTags({ platform: 'footage', genre: 'music' }), ['#livemusic', '#musicshorts']);
+  assert.deepEqual(baseTags({ platform: 'footage', genre: 'show' }), []);
 });
 
 test('parsePostUrl: pasted links give the id the tracker needs, other sites are refused', () => {

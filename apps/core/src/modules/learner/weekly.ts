@@ -7,7 +7,7 @@ import { paths } from '../../env.ts';
 import { readHardwareConfig } from '../../hardware.ts';
 import { logger } from '../../log.ts';
 import { runCmd } from '../../proc.ts';
-import { loadSettings } from '../../config.ts';
+import { activeStreamers, isFootage, loadSettings, type StreamerConfig } from '../../config.ts';
 import { channelShorts, hasYoutubeKey, type Short, topShorts } from '../../youtube.ts';
 import { stopWhisper } from '../editor/whisper.ts';
 import { askJson, useGpu } from '../judge/judge.ts';
@@ -30,12 +30,19 @@ export async function weeklyShorts() {
   const dir = join(paths.dataDir, 'study', 'weekly');
   mkdirSync(dir, { recursive: true });
   try {
+    // Per campaign: one search.list (100 units) for its topic over 7 days (a single artist or streamer has few Shorts in 2), hashtags only, no downloads.
+    for (const s of activeStreamers()) {
+      const q = campaignQuery(s);
+      if (!q) continue;
+      try { saveTagScores(`campaign:${s.name}`, tagCounts(await topShorts(q, new Date(Date.now() - 7 * DAY), 50, { relevanceLanguage: 'en', regionCode: 'US' }), q)); }
+      catch (e) { log.warn(`weekly: ${s.name} hashtags skipped: ${(e as Error).message.slice(0, 120)}`); }
+    }
     for (const kind of Object.keys(CATEGORIES) as Kind[]) {
       const c = CATEGORIES[kind], name = c.label.toLowerCase();
       setNow({ what: `Finding popular ${name} Shorts`, kind, step: 'Searching YouTube', done: 0, total: 0 });
       // relevanceLanguage only ranks; keep Shorts whose uploader set English audio (unset = unknown, skipped).
       const found = await topShorts(c.query, new Date(Date.now() - 2 * DAY), 50, { ...(c.category && { videoCategoryId: c.category }), relevanceLanguage: 'en', regionCode: 'US' });
-      try { saveTagScores(kind, tagScores(found, c.query)); } catch (e) { log.warn(`weekly: hashtag scores skipped: ${(e as Error).message.slice(0, 120)}`); }
+      try { saveTagScores(kind, tagCounts(found, c.query)); } catch (e) { log.warn(`weekly: hashtag scores skipped: ${(e as Error).message.slice(0, 120)}`); }
       const tops = found.filter((x) => x.lang.startsWith('en')).slice(0, c.top);
       const picks: Picked[] = tops.map((v) => ({ v, kind, group: 'top' }));
       const seen = studied(kind), channels = [...new Set(tops.map((v) => v.channelId))].slice(0, 8);
@@ -123,28 +130,48 @@ const ALWAYS = new Set(['shorts', 'short', 'youtubeshorts', 'shortsfeed', 'short
 const tagFile = () => join(paths.dataDir, 'study', 'hashtags.json');
 export type TagScore = { tag: string; score: number; shorts: number; channels: number };
 
-/** Hashtags in title + description of the top Shorts, weighted by log views; 3+ Shorts from 2+ channels, minus channel names and filler. Only tag + score is kept (API policy: no titles or descriptions past 30 days). */
-export function tagScores(shorts: Pick<Short, 'title' | 'description' | 'channel' | 'views' | 'lang'>[], query = '', max = 10): TagScore[] {
+/** Per tag: the Shorts that use it, as [video id, channel, log10 views]. Kept per day so 7 days pool without counting a Short twice. */
+export type TagCount = Record<string, [string, string, number][]>;
+
+/** Hashtags in title + description of the Shorts, minus filler, the search words, channel names and other languages. No thresholds: poolTags applies them. */
+export function tagCounts(shorts: Pick<Short, 'id' | 'title' | 'description' | 'channel' | 'views' | 'lang'>[], query = ''): TagCount {
   const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const echo = norm(query); // the search matched this text, so its tag is inflated
   shorts = shorts.filter((f) => f.lang.startsWith('en')); // our posts are English: other-language tags only add noise
   const banned = shorts.map((f) => norm(f.channel)).filter((n) => n.length >= 3);
-  const acc = new Map<string, { score: number; shorts: number; ch: Set<string> }>();
+  const out: TagCount = {};
   for (const f of shorts) for (const h of new Set((`${f.title} ${f.description}`.match(/#[\p{L}\p{N}_]+/gu) ?? []).map(norm))) {
     if (h.length < 3 || ALWAYS.has(h) || h === echo || banned.some((b) => h.includes(b) || b.startsWith(h))) continue; // startsWith: #joerogan on "Joe Rogan Clips"; a generic #podcast on "X Podcast" stays
-    const a = acc.get(h) ?? { score: 0, shorts: 0, ch: new Set<string>() };
-    a.score += Math.log10(f.views + 10); a.shorts++; a.ch.add(f.channel); acc.set(h, a);
+    (out[h] ??= []).push([f.id, f.channel, Math.log10(f.views + 10)]);
   }
-  return [...acc].filter(([, a]) => a.shorts >= 3 && a.ch.size >= 2).sort((x, y) => y[1].score - x[1].score).slice(0, max)
-    .map(([tag, a]) => ({ tag: `#${tag}`, score: +a.score.toFixed(1), shorts: a.shorts, channels: a.ch.size }));
+  return out;
 }
 
-function saveTagScores(kind: Kind, tags: TagScore[]) {
-  writeFileSync(tagFile(), JSON.stringify({ ...savedTags(), [kind]: { at: new Date().toISOString(), tags } }, null, 1));
+/** Days of counts pooled per Short (latest day wins), weighted by log views; 3+ Shorts from 2+ channels. Only tag, video id and channel are kept (API policy: no titles or descriptions past 30 days). */
+export function poolTags(days: TagCount[], max = 10): TagScore[] {
+  const acc = new Map<string, Map<string, [string, number]>>();
+  for (const d of days) for (const [h, uses] of Object.entries(d)) for (const [id, ch, w] of uses) (acc.get(h) ?? acc.set(h, new Map()).get(h)!).set(id, [ch, w]);
+  return [...acc].map(([tag, m]) => ({ tag: `#${tag}`, score: +[...m.values()].reduce((a, [, w]) => a + w, 0).toFixed(1), shorts: m.size, channels: new Set([...m.values()].map(([c]) => c)).size }))
+    .filter((t) => t.shorts >= 3 && t.channels >= 2).sort((x, y) => y.score - x.score).slice(0, max);
 }
-/** Last hashtag scores per kind, {} until the study ran. */
-export function savedTags(): Partial<Record<Kind, { at: string; tags: TagScore[] }>> {
+export const tagScores = (shorts: Parameters<typeof tagCounts>[0], query = '', max = 10) => poolTags([tagCounts(shorts, query)], max);
+
+export type SavedTags = { at: string; tags: TagScore[]; days?: Record<string, TagCount> };
+/** Saves one study run under a kind ("music") or a campaign ("campaign:clix") and re-pools the last 7 days. */
+export function saveTagScores(key: string, counts: TagCount, now = new Date()) {
+  const all = savedTags(), from = new Date(now.getTime() - 7 * DAY).toISOString().slice(0, 10);
+  const days = Object.fromEntries(Object.entries({ ...all[key]?.days, [now.toISOString().slice(0, 10)]: counts }).filter(([d]) => d > from));
+  writeFileSync(tagFile(), JSON.stringify({ ...all, [key]: { at: now.toISOString(), tags: poolTags(Object.values(days)), days } }, null, 1));
+}
+/** Last pooled hashtag scores per kind or campaign, {} until the study ran. */
+export function savedTags(): Record<string, SavedTags> {
   try { return JSON.parse(readFileSync(tagFile(), 'utf8')); } catch { return {}; }
+}
+
+/** What to search for a campaign's own hashtags: its first required hashtag, else the stream channel. Footage without hashtags has no topic word. */
+export function campaignQuery(s: Pick<StreamerConfig, 'platform' | 'genre' | 'channel' | 'campaign'>): string | null {
+  const h = (s.campaign?.rules?.hashtags as unknown[] | undefined)?.map(String).find((x) => x.replace('#', '').length >= 3);
+  return h ? h.replace('#', '') : isFootage(s) ? null : s.channel;
 }
 
 /** Busiest 5-hour upload window of the top Shorts in US Eastern hours, or null unless 10+ Shorts and 40%+ of them fall inside it. */
