@@ -36,8 +36,11 @@ export function budgetDaysLeft(c: CrCampaign, now = Date.now()): number | null {
 export const blurb = (c: CrCampaign) =>
   (c.description ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '').replace(/[#*_>`\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 240);
 
+/** Twitch paths that are pages, not channels (twitch.tv/videos/123 is a VOD link). */
+const TWITCH_PAGES = new Set(['videos', 'directory', 'settings', 'downloads', 'jobs', 'p', 'search', 'subscriptions', 'inventory', 'wallet', 'drops', 'turbo', 'prime', 'store', 'friends', 'login', 'signup']);
 export const twitchOf = (c: CrCampaign) =>
-  /twitch\.tv\/(\w{2,25})/i.exec([...(c.referenceMaterials ?? []).map((r) => r.url), c.description ?? ''].join(' '))?.[1]?.toLowerCase() ?? null;
+  [...[...(c.referenceMaterials ?? []).map((r) => r.url), c.description ?? ''].join(' ').matchAll(/(?<!clips\.)twitch\.tv\/(\w{2,25})/gi)]
+    .map((m) => m[1].toLowerCase()).find((n) => !TWITCH_PAGES.has(n)) ?? null;
 
 /** Platforms where views pay: pool counts all listed, rate campaigns only those with a rate above 0. */
 const paying = (c: CrCampaign) => c.payouts.filter((p) => PAYING.includes(p.platform) && (p.payoutType === 'pool' || (p.rateCents ?? 0) > 0)).map((p) => p.platform);

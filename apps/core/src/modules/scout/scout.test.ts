@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { StreamerConfig } from '../../config.ts';
 import { toEntry } from '../../review/campaigns.ts';
-import { blurb, type CrCampaign, crState, budgetDaysLeft, formOf, hrefsOf, slugOf, syncCrState, pickCampaigns, whyNot } from './scout.ts';
+import { blurb, type CrCampaign, crState, budgetDaysLeft, formOf, hrefsOf, slugOf, syncCrState, pickCampaigns, twitchOf, whyNot } from './scout.ts';
 import { campaignOpen } from '../../config.ts';
 
 const camp = (o: Partial<CrCampaign> = {}): CrCampaign => ({
@@ -107,4 +107,9 @@ test('budgetDaysLeft: pace since launch, null when too new or nothing spent', ()
 
 test('blurb drops links and markdown', () => {
   assert.equal(blurb({ description: '**Clip** [here](https://x.y/z)\n# now, see https://a.b' } as CrCampaign), 'Clip here now, see');
+});
+
+test('twitchOf skips VOD, clip and directory links', () => {
+  assert.equal(twitchOf(camp({ referenceMaterials: [{ url: 'https://www.twitch.tv/videos/123' }, { url: 'https://clips.twitch.tv/FunnyClip' }], description: 'see twitch.tv/directory and twitch.tv/Jynxzi' })), 'jynxzi');
+  assert.equal(twitchOf(camp({ referenceMaterials: [{ url: 'https://twitch.tv/videos/9' }] })), null);
 });
