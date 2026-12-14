@@ -179,12 +179,15 @@ function AccountCard({ a, data }: { a: Account; data: AccountsData }) {
     catch (e) { toast({ text: e instanceof Error && e.message.length > 3 ? e.message : 'That did not work. Try again.', tone: 'down' }); setBusy(false); setSure(false); }
   };
   const [opening, setOpening] = useState(false);
-  const openLogin = async () => {
+  const openLogin = async (signup = false) => {
     setOpening(true);
-    try { await post(`/setup/account/${a.id}/browser`); toast({ text: `Chrome is open on the PC. Log in to ${a.name} there.`, tone: 'info' }); }
+    try { await post(`/setup/account/${a.id}/browser${signup ? '?signup=1' : ''}`); toast({ text: `Chrome is open on the PC. ${signup ? 'Sign up' : 'Log in'} to ${a.name} there.`, tone: 'info' }); }
     catch (e) { toast({ text: e instanceof Error && e.message.length > 3 ? e.message : 'That did not work. Try again.', tone: 'down' }); }
     setOpening(false);
   };
+  // Brand kit only for a fresh account: once it has posted, the profile is made.
+  const kit = a.platform !== 'youtube' && !a.posts ? a.kit : null;
+  const copy = (t: string) => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast({ text: `Copied ${t}`, tone: 'up' }), () => toast({ text: t, tone: 'info' }));
   const [tone, label] = a.via === 'postpeer' ? ['var(--color-up)', 'Via PostPeer'] : a.via === 'needs_postpeer' && !a.studio ? ['var(--color-warn)', 'Not connected']
     : a.connected ? ['var(--color-up)', 'Connected'] : ['var(--color-warn)', 'Not connected'];
   return (
@@ -202,11 +205,19 @@ function AccountCard({ a, data }: { a: Account; data: AccountsData }) {
         : a.via === 'needs_postpeer' ? (a.studio ? null : <p className="text-[13px] text-warn m-0">Press Log in and sign in to {a.label} in that window. Snip then posts from it.</p>)
         : !app?.ready && !a.studio ? <p className="text-[13px] text-warn m-0">Set up the {app?.label ?? a.label} app below first.</p>
         : a.platform === 'youtube' && !a.connected && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? <PasteBack /> : null}
+      {kit ? <div className="flex flex-col gap-2 text-[13px]">
+        <span className="text-m">New account? Press Sign up. You type the email, password and codes; tap these to copy.</span>
+        <ul className="flex flex-wrap gap-2 m-0 p-0 list-none">
+          {([['Name', kit.name], ['Username', kit.handle], ['Bio', kit.bio]] as const).map(([k, v]) => <li key={k}>
+            <button type="button" className="pill min-h-[44px] cursor-pointer hover:bg-[var(--color-r)] transition-colors text-left" onClick={() => copy(v)} aria-label={`Copy ${k.toLowerCase()}: ${v}`}><span className="text-m">{k}</span>{v}</button></li>)}
+          <li><a href={kit.avatar} download className="pill min-h-[44px] no-underline"><Icon name="download" size={16} />Profile picture</a></li>
+        </ul></div> : null}
       <div className="flex flex-wrap gap-2 mt-auto">
+        {kit ? <button className={`btn ${a.studio ? "" : "btn-1"}`} onClick={() => openLogin(true)} disabled={opening} aria-busy={opening} title="Opens the sign-up page in this account's own Chrome window on the PC"><Icon name="plus" size={16} />Sign up</button> : null}
         {a.studio ? <span className="flex-1 self-center text-[13px] text-m">{a.platform === 'instagram' ? "Posts through Instagram in Snip's Chrome when you press Post" : `Uploads through ${a.platform === 'tiktok' ? 'TikTok' : 'YouTube'} Studio in Snip's Chrome`}</span> : a.via === 'oauth' ? (app?.ready
           ? <a href={a.connectUrl} className={`btn flex-1 no-underline ${a.connected ? '' : 'btn-1'}`}><Icon name="link" size={16} />{a.connected ? 'Connect again' : 'Connect account'}</a>
           : <button className="btn flex-1" disabled><Icon name="link" size={16} />Connect account</button>) : <span className="flex-1" />}
-        {a.platform !== 'youtube' ? <button className="btn" onClick={openLogin} disabled={opening} aria-busy={opening} title="Opens this account's own Chrome window on the PC">
+        {a.platform !== 'youtube' ? <button className="btn" onClick={() => openLogin()} disabled={opening} aria-busy={opening} title="Opens this account's own Chrome window on the PC">
           {opening ? <span className="spin" aria-hidden /> : <Icon name="key" size={16} />}Log in</button> : null}
         <button className={`btn ${sure ? '!text-down !border-[var(--color-down)]' : ''}`} onClick={remove} disabled={busy} aria-busy={busy} aria-label={sure ? `Yes, remove ${a.name}` : `Remove ${a.name}`}>
           {busy ? <span className="spin" aria-hidden /> : <Icon name="trash" size={16} />}{sure ? 'Sure? Remove' : 'Remove'}</button>

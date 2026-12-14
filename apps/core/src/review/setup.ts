@@ -20,6 +20,12 @@ const KINDS = ['streamers', 'talk', 'music', 'product'] as const;
 const isKind = (k: unknown): k is (typeof KINDS)[number] => KINDS.includes(k as never);
 const LOGIN: Record<AccountPlatform, string> = { tiktok: 'https://www.tiktok.com/login', youtube: 'https://accounts.google.com/', instagram: 'https://www.instagram.com/accounts/login/' };
 const CHROME = [join(process.env.ProgramFiles ?? 'C:/Program Files', 'Google/Chrome/Application/chrome.exe'), join(process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)', 'Google/Chrome/Application/chrome.exe'), join(process.env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe')];
+const SIGNUP: Record<AccountPlatform, string> = { tiktok: 'https://www.tiktok.com/signup', youtube: 'https://www.youtube.com/create_channel', instagram: 'https://www.instagram.com/accounts/emailsignup/' };
+/** Brand kit per account kind (Ink style, data/branding/ink): what the owner pastes when making a new account. */
+export const KIT: Partial<Record<string, { name: string; handle: string; bio: string; avatar: string }>> = {
+  streamers: { name: 'STASH ✦', handle: 'stashclipsdaily', bio: 'The best stream moments, every day ✦', avatar: '/setup/kit/stash-avatar.png' },
+  music: { name: 'ENCORE ✦', handle: 'encoreclipsstash', bio: 'Live music moments worth replaying ✦', avatar: '/setup/kit/encore-avatar.png' },
+};
 export const LABEL: Record<AccountPlatform, string> = { youtube: 'YouTube Shorts', tiktok: 'TikTok', instagram: 'Instagram Reels' };
 const port = () => Number(process.env.REVIEW_PORT || 8787);
 
@@ -194,6 +200,11 @@ export async function setupRoute(db: Db, req: IncomingMessage, res: ServerRespon
     return true;
   }
 
+  const art = /^\/setup\/kit\/((?:encore|stash)-(?:avatar|banner)\.png)$/.exec(p);
+  if (req.method === 'GET' && art) {
+    res.writeHead(200, { 'content-type': 'image/png', 'content-disposition': `attachment; filename="${art[1]}"` }).end(readFileSync(join(paths.dataDir, 'branding', 'ink', art[1])));
+    return true;
+  }
   const handle = /^\/setup\/handle\/([^/]+)$/.exec(p);
   if (req.method === 'GET' && handle) {
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ free: await handleFree(handle[1].toLowerCase()) }));
@@ -253,8 +264,8 @@ export async function setupRoute(db: Db, req: IncomingMessage, res: ServerRespon
     const exe = CHROME.find(existsSync);
     if (!exe) return (text(res, 500, 'Chrome is not installed on the PC.'), true);
     // Own profile per account, so the owner logs in once and it stays logged in. The owner types the password; Snip never does.
-    spawn(exe, [`--user-data-dir=${join(paths.dataDir, 'accounts', `${a.id}-chrome`)}`, '--no-first-run', '--start-maximized', LOGIN[a.platform]], { detached: true, stdio: 'ignore' }).unref();
-    log.info(`opened login window for account ${a.id}`);
+    spawn(exe, [`--user-data-dir=${join(paths.dataDir, 'accounts', `${a.id}-chrome`)}`, '--no-first-run', '--start-maximized', (url.searchParams.has('signup') ? SIGNUP : LOGIN)[a.platform]], { detached: true, stdio: 'ignore' }).unref();
+    log.info(`opened ${url.searchParams.has('signup') ? 'signup' : 'login'} window for account ${a.id}`);
     return (res.writeHead(204).end(), true);
   }
   const del = /^\/setup\/account\/(\d+)\/delete$/.exec(p);
