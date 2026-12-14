@@ -51,6 +51,7 @@ export interface StreamerConfig {
   facecam?: FacecamBox | FacecamBox[] | null; // fractions of the source frame; list = one box per scene
   captionStyle?: CaptionStyle; // bold | pop | clean; overrides settings.clip.captionStyle
   tag: string;
+  tagCorner?: boolean; // brief wants the tag as a faint watermark: top-right corner, ~25% opacity, case kept
   stage?: 'study' | 'clips'; // study: learn from top clips first, no VODs; clips (or unset): make clips
   campaign?: { platform: string; ratePer1k: number; maxPerClip: number; endsAt: string; rules?: Record<string, unknown>; disclosure?: boolean; disclosureInVideo?: boolean; maxSec?: number; budget?: number; budgetLeft?: number; closed?: boolean; pool?: number; url?: string; whopBountyId?: string; rulePreset?: string; judgeRules?: string[]; games?: string[] }; // games: only clip VOD parts (Twitch chapters) of these games. rulePreset/judgeRules: layout checks for the judge (config/judge-rules.yaml). url: campaign page to submit on. whopBountyId: bnty_ id, enables auto-submit via the Whop API. closed: CR submissions closed (scout sync). budget: total $ for rate campaigns (from the brief). pool: $ split by views
 }

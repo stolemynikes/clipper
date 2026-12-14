@@ -11,6 +11,7 @@ export interface AssOptions {
   words: Word[];
   durationSec: number;
   tag: string;
+  tagCorner?: boolean; // faint top-right watermark instead of the centered tag (e.g. MoorHouse: white, 10-30% opacity, top corner)
   tagY?: number; // center y of the streamer tag, centered across; default 1560: under the captions, above the app's bottom text
   disclosure?: string | null; // e.g. "#ad", shown for disclosureSec at the start
   disclosureSec?: number;
@@ -129,7 +130,8 @@ export function buildAss(o: AssOptions): string {
     lastSfx = s;
     ev(s, Math.min(e, s + 1.5, o.durationSec), 'Sfx', `{\\pos(540,${y - 120})\\fad(80,150)}*${clean(what)}*`);
   }
-  if (o.tag) ev(0, o.durationSec, 'Tag', `{\\an5\\pos(540,${o.tagY ?? 1560})}${clean(o.tag).toLowerCase()}`);
+  // Corner: y 260 clears the apps' top bar; alpha BF = 25% opaque (outline too).
+  if (o.tag) ev(0, o.durationSec, 'Tag', o.tagCorner ? `{\\an9\\pos(1020,260)\\alpha&HBF&}${o.tag.replace(/[{}\\]/g, '')}` : `{\\an5\\pos(540,${o.tagY ?? 1560})}${clean(o.tag).toLowerCase()}`);
   // Hook: black on yellow card, below the top UI safe zone, short pop-in (micro-animation).
   if (o.hook?.trim()) ev(0, o.durationSec, 'Hook', `{\\pos(540,${o.hookY ?? 470})\\fad(0,200)}${o.hookKey ? hookKeyword(o.hook) : hookText(o.hook)}`);
   // #ad bottom left for the first seconds (CR FTC 4.3: at the start, clearly visible), just above the apps' username/caption band.

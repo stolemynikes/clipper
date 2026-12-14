@@ -333,7 +333,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
     const subs = out.replace('.mp4', '.ass');
     const captionY = capY(ch, lay), spot = chatSpot(lay, captionY); // fullcam: a free spot beside the head, null = no box
     writeFileSync(join(dir, subs), withCard(buildAss({
-      words: !cfg.captionStyle && genre?.captions === null ? [] : ch.speakerColors ? words : words.map(({ sp: _, ...w }) => w), durationSec, tag: cfg.tag,
+      words: !cfg.captionStyle && genre?.captions === null ? [] : ch.speakerColors ? words : words.map(({ sp: _, ...w }) => w), durationSec, tag: cfg.tag, tagCorner: cfg.tagCorner,
       // tag on the cam/game seam (owner 2026-11-30) unless the hook title sits there; else under/above the captions; stack: above the burst chat
       tagY: dy ? chatTop - 36 : layout.cam && !(ch.hookTitle && title?.hook) ? 768 : captionY > 1420 ? captionY - 130 : 1560, // music: the song speaks, no lyrics on screen
       disclosureSec: settings.clip.disclosureSec, chat: burstOn(ch) ? chat : settings.clip.chatCards ? calm : [], // reacted-to cards off unless clip.chatCards (owner 2026-11-30)
