@@ -87,12 +87,17 @@ ${text.slice(0, 12_000)}`;
     method: 'POST', signal: AbortSignal.timeout(600_000) /* cold load + CPU offload while a game holds VRAM took >180s */,
     body: JSON.stringify({
       model: loadSettings().titles?.model ?? 'gemma4:12b', stream: false, think: false, keep_alive: '2m',
-      format: { type: 'object', properties: props, required: Object.keys(props) }, options: { temperature: 0, num_predict: 900 },
+      format: { type: 'object', properties: props, required: Object.keys(props) }, options: { temperature: 0, num_predict: 900, num_ctx: 8192 /* the default window cut the answer when brief+prompt were long (VALORANT) */ },
       messages: [{ role: 'user', content: prompt }],
     }),
   });
   if (!r.ok) throw new Error(`Ollama failed: ${r.status}`);
-  const raw = JSON.parse(((await r.json()) as { message: { content: string } }).message.content) as Omit<Extract, 'platforms' | 'hashtags'> & Record<string, unknown>;
+  const out = (await r.json()) as { message: { content: string }; done_reason?: string };
+  let raw: Omit<Extract, 'platforms' | 'hashtags'> & Record<string, unknown>;
+  try { raw = JSON.parse(out.message.content); } catch {
+    log.warn('brief extract unreadable', { doneReason: out.done_reason, evalCount: (out as { eval_count?: number }).eval_count, chars: out.message.content.length, tail: out.message.content.slice(-300) });
+    throw new Error(out.done_reason === 'length' ? 'The brief is too long for the model to read. Join this campaign by hand.' : 'The model gave an unreadable answer for this brief. Try again, or join it by hand.');
+  }
   const fields: Extract = { ...raw, platforms: PLATFORMS.filter((p) => raw[p] === true),
     hashtags: String(raw.hashtags ?? '').split(/[\s,]+/).filter(Boolean).slice(0, 10), name: String(raw.name ?? '').toLowerCase().replace(/[^a-z0-9_]/g, ''), channel: (/twitch\.tv\/(\w+)/i.exec(text)?.[1] ?? String(raw.channel ?? '').replace(/^.*twitch\.tv\//i, '')).toLowerCase().replace(/[^a-z0-9_]/g, '') };
   fields.gambling = Boolean(raw.gambling) || isGambling(text);
