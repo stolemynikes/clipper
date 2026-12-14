@@ -85,7 +85,7 @@ function Card({ c, onJoin }: { c: DiscoverCampaign; onJoin: () => void }) {
           : <li className="text-m">No paying platform listed</li>}
       </ul>
       <div className="flex flex-col gap-1.5 mt-auto">
-        <div className="flex justify-between text-[13px]"><span className="text-m">{c.pool ? 'Pool' : 'Budget'} left{c.daysLeft != null ? <span title="Guess from how fast it was spent since launch"> · {c.daysLeft > 90 ? '90+ days' : `~${c.daysLeft} ${c.daysLeft === 1 ? 'day' : 'days'}`}</span> : null}</span><span className="num">{money(c.left)} of {money(c.budget)}</span></div>
+        <div className="flex justify-between text-[13px]"><span className="text-m">{c.pool ? 'Pool' : 'Budget'} left{c.daysLeft != null ? <span title="Guess from how fast the money was spent since launch, not an end date"> · {c.daysLeft > 90 ? 'lasts 90+ days' : c.daysLeft < 1 ? 'about to run out' : `runs out in ~${c.daysLeft} ${c.daysLeft === 1 ? 'day' : 'days'}`}</span> : null}</span><span className="num">{money(c.left)} of {money(c.budget)}</span></div>
         <div className="bar" role="progressbar" aria-valuenow={Math.round(leftPct)} aria-valuemin={0} aria-valuemax={100} aria-label="Budget left"><i style={{ width: `${leftPct}%`, background: leftPct < 15 ? 'var(--color-warn)' : undefined }} /></div>
       </div>
       {c.joinError && !c.joining && c.why !== JOINED ? <p className="text-[13px] text-warn m-0 break-words">Last try failed: {joinFail(c.joinError)}</p> : null}
