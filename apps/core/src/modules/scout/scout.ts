@@ -25,10 +25,10 @@ export type CrCampaign = {
   referenceMaterials?: { url: string }[]; metrics?: { budgetSpentCents?: number }; launchDate?: string;
 };
 
-/** Days until the budget runs out at the spending pace since launch; null when too new (under 3 days) or nothing spent. */
+/** Days until the budget runs out at the spending pace since launch; null when under a day old or nothing spent (a young campaign is a rough guess, but new ones run out fastest). */
 export function budgetDaysLeft(c: CrCampaign, now = Date.now()): number | null {
   const spent = c.metrics?.budgetSpentCents ?? 0, ageDays = (now - Date.parse(c.launchDate ?? '')) / 86_400_000;
-  if (!(ageDays >= 3) || spent <= 0) return null;
+  if (!(ageDays >= 1) || spent <= 0) return null;
   return Math.max(0, Math.round((c.budgetCents - spent) / (spent / ageDays)));
 }
 

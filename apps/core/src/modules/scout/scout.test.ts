@@ -99,7 +99,8 @@ test('footage campaigns: joinable with a Drive link, a plain reason without', ()
 test('budgetDaysLeft: pace since launch, null when too new or nothing spent', () => {
   const c = { budgetCents: 10_000, metrics: { budgetSpentCents: 2_000 }, launchDate: '2026-11-01T00:00:00Z' } as CrCampaign;
   assert.equal(budgetDaysLeft(c, Date.parse('2026-11-11T00:00:00Z')), 40); // 200/day, 8000 left
-  assert.equal(budgetDaysLeft(c, Date.parse('2026-11-02T00:00:00Z')), null);
+  assert.equal(budgetDaysLeft(c, Date.parse('2026-11-02T00:00:00Z')), 4); // 1 day old: 2000/day
+  assert.equal(budgetDaysLeft(c, Date.parse('2026-11-01T12:00:00Z')), null);
   assert.equal(budgetDaysLeft({ ...c, metrics: {} }, Date.parse('2026-11-11T00:00:00Z')), null);
   assert.equal(budgetDaysLeft({ ...c, launchDate: undefined }), null);
 });
