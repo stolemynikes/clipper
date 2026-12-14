@@ -241,7 +241,8 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   if (old && !props.length) { if (!proof) keepWindow(dir); // proof never deletes: a review clip's dir has no tried.txt
     return log.info(`moment ${momentId}: nothing new to re-test`); }
 
-  let layout = isFootage(cfg) ? await footageLayout(src, cfg, lead, cut) : await detectLayout(src, cfg.facecam ?? null, lead, cut);
+  // layout: whole on a stream = IRL, no webcam: a found face would become a fake cam panel cropped from the room.
+  let layout = isFootage(cfg) ? await footageLayout(src, cfg, lead, cut) : cfg.layout === 'whole' ? WHOLE : await detectLayout(src, cfg.facecam ?? null, lead, cut);
   // 2+ people on screen: caption colour per speaker, only when live or a tested proposal wants it (owner: test first).
   if ((layout.faces ?? 0) >= 2 && (live.speakerColors || props.some((p) => p.change.speakerColors))) await tagSpeakers(src, lead, cut, words);
   if (look && !layout.cam) { rmSync(src, { force: true }); if (prev) db.update(clips).set({ compliance: { ...prev.compliance, look: 'none' } }).where(eq(clips.id, prev.id)).run(); return log.warn(`look ${momentId}: no cam scene, one layout only`); }

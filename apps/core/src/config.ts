@@ -47,7 +47,7 @@ export interface StreamerConfig {
   channel: string; // footage: same as name
   footage?: string[]; // footage campaigns: the brand's Drive or Dropbox folder links (only videos in them are used)
   genre?: Genre; // footage: what kind of video (podcast, music, show, product); sets the default layout, captions and what the judge looks for
-  layout?: 'face' | 'whole'; // footage: face = follow the speaker (podcast), whole = whole frame on blur (show, product). Unset: face when one is found
+  layout?: 'face' | 'whole'; // stream: whole = IRL, no cam panel. footage: face = follow the speaker (podcast), whole = whole frame on blur (show, product). Unset: face when one is found
   facecam?: FacecamBox | FacecamBox[] | null; // fractions of the source frame; list = one box per scene
   captionStyle?: CaptionStyle; // bold | pop | clean; overrides settings.clip.captionStyle
   tag: string;
