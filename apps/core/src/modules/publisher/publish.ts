@@ -32,12 +32,18 @@ export function fallbackTitle(transcript: string | null, streamer: string): stri
   return t[0].toUpperCase() + t.slice(1);
 }
 
+/** X counts 280 characters: the tags (with #ad) always stay whole, the title gets shortened. */
+const xPost = (title: string, tags: string) => {
+  const room = 280 - tags.length - 1;
+  return `${title.length > room ? `${title.slice(0, Math.max(0, room - 1)).replace(/\s+\S*$/, '')}…` : title} ${tags}`.trim();
+};
+
 /** Per-platform text: YouTube has a 100-char title plus description, TikTok one caption. */
 export function postText(platform: AccountPlatform, o: { title: string; streamer: string; tag: string; disclosure: string | null; extra?: string[]; hashtags?: string[]; source?: string; quote?: string }) {
-  const req = [...new Map([o.disclosure, o.tag, `#${o.streamer.replace(/\W/g, '')}`, ...(o.hashtags ?? []), platform === 'youtube' ? '#shorts' : platform === 'instagram' ? '#reels' : '#fyp'].filter(Boolean).map((h) => [String(h).toLowerCase(), h])).values()] as string[]; // campaign hashtags are required; one copy each
+  const req = [...new Map([o.disclosure, o.tag, `#${o.streamer.replace(/\W/g, '')}`, ...(o.hashtags ?? []), platform === 'youtube' ? '#shorts' : platform === 'instagram' ? '#reels' : platform === 'x' ? '' : '#fyp'].filter(Boolean).map((h) => [String(h).toLowerCase(), h])).values()] as string[]; // campaign hashtags are required; one copy each
   // Extra tags (campaign study, base, kind study) go last, at most 3. Cap counts #hashtags only (@mentions are free): Instagram 5, YouTube ignores all past 15.
   // Over the cap, #reels and the #streamer tag go first; #ad and the campaign's own hashtags never.
-  const cap = platform === 'instagram' ? 5 : 15, isHash = (h: string) => h.startsWith('#');
+  const cap = platform === 'instagram' ? 5 : platform === 'x' ? 3 : 15, isHash = (h: string) => h.startsWith('#');
   const drop = ['#reels', `#${o.streamer.replace(/\W/g, '')}`, '#fyp', '#shorts'].map((h) => h.toLowerCase());
   for (const d of drop) if (req.filter(isHash).length > cap) { const i = req.findIndex((r) => r.toLowerCase() === d && !(o.hashtags ?? []).some((h) => h.toLowerCase() === d)); if (i >= 0) req.splice(i, 1); }
   const extra = [...new Map((o.extra ?? []).filter((h) => !req.some((r) => r.toLowerCase() === h.toLowerCase())).map((h) => [h.toLowerCase(), h])).values()];
@@ -45,6 +51,7 @@ export function postText(platform: AccountPlatform, o: { title: string; streamer
   return platform === 'youtube'
     // #ad opens the description (CR FTC Terms 4.3(b): at or near the top, not behind "more"); quote = real words from the clip, never made up
     ? { title: o.title.slice(0, 100), description: [o.disclosure, o.quote && `"${o.quote}"`, o.source && `Clip from: ${o.source}`, tags.split(' ').filter((h) => h !== o.disclosure).join(' ')].filter(Boolean).join('\n\n') }
+    : platform === 'x' ? { title: xPost(o.title, tags), description: '' }
     : { title: `${o.title} ${tags}`.slice(0, 2200), description: '' };
 }
 
@@ -67,7 +74,7 @@ export function campaignAllows(rules: Record<string, unknown> | undefined, platf
   return !Array.isArray(list) || list.map(String).map((p) => p.toLowerCase()).includes(platform);
 }
 
-const viaPostpeer = (platform: string) => platform !== 'youtube' && hasPostpeer();
+const viaPostpeer = (platform: string) => (platform === 'tiktok' || platform === 'instagram') && hasPostpeer();
 /** True when Snip can upload to this account itself (PostPeer or a saved token). */
 /** Channel id (UC...) for uploads through YouTube Studio in Snip's own Chrome, when the account has no API token. Not secret. */
 export const studioChannel = (a: { id: number; platform: string }) => a.platform === 'youtube' && !hasToken(a.id) ? process.env[`YOUTUBE_CHANNEL_${a.id}`] : undefined;
@@ -76,7 +83,9 @@ export const tiktokBrowser = (a: { id: number; platform: string }) => a.platform
 /** Instagram Reel upload through instagram.com in the account's own Chrome profile, when there is no PostPeer. */
 export const igBrowser = (a: { id: number; platform: string }) => a.platform === 'instagram' && !viaPostpeer(a.platform) && existsSync(join(paths.dataDir, 'accounts', `${a.id}-chrome`));
 /** True when Snip can upload to this account itself (PostPeer, a saved token, YouTube Studio, TikTok Studio or Instagram in its own Chrome). */
-export const canUpload = (a: { id: number; platform: string }) => viaPostpeer(a.platform) || hasToken(a.id) || Boolean(studioChannel(a)) || tiktokBrowser(a) || igBrowser(a);
+/** X posts only from the account's own logged-in Chrome (workers/x_browser.py); the API costs money. */
+export const xBrowser = (a: { id: number; platform: string }) => a.platform === 'x' && existsSync(join(paths.dataDir, 'accounts', `${a.id}-chrome`));
+export const canUpload = (a: { id: number; platform: string }) => viaPostpeer(a.platform) || hasToken(a.id) || Boolean(studioChannel(a)) || tiktokBrowser(a) || igBrowser(a) || xBrowser(a);
 /** externalId of an Instagram post whose paid-partnership label the owner still has to add in the phone app; the CR submit waits for it. */
 export const LABEL_PENDING = 'label:';
 
@@ -123,6 +132,16 @@ async function instagramWeb(accountId: number, file: string, caption: string, ke
     const r = JSON.parse(await runCmd(paths.pythonBin, ['-I', '-X', 'utf8', join(paths.rootDir, 'workers', 'ig_browser.py'), 'upload', String(accountId), job], { timeoutMs: 30 * 60_000 })) as { shortcode: string | null; url: string | null };
     if (!r.url) log.warn(`Instagram clip ${key} is posted but its link was not found yet; paste it on Ready to post`);
     return { externalId: r.shortcode ?? '', url: r.url };
+  } finally { unlinkSync(job); }
+}
+
+async function xWeb(accountId: number, file: string, text: string, paid: boolean, key: string) {
+  const job = join(paths.dataDir, `x-upload-${key}.json`);
+  writeFileSync(job, JSON.stringify({ file, text, paid }));
+  try {
+    const r = JSON.parse(await runCmd(paths.pythonBin, ['-I', '-X', 'utf8', join(paths.rootDir, 'workers', 'x_browser.py'), 'upload', String(accountId), job], { timeoutMs: 30 * 60_000 })) as { id: string | null; url: string | null };
+    if (!r.url) log.warn(`X clip ${key} is posted but its link was not found yet; paste it on Ready to post`);
+    return { externalId: r.id ?? '', url: r.url };
   } finally { unlinkSync(job); }
 }
 
@@ -207,7 +226,7 @@ export function queuePublish(db: Db, clipId: number) {
   const sid = source.streamerId, kind = kindOf(cfg);
   const ready = db.select().from(accounts).all().filter((a) => accountFits(a, sid, kind))
     // Instagram from the browser only goes up when the owner presses Post: the label step needs them awake within 30 minutes.
-    .filter((a) => on[a.platform] && campaignAllows(cfg.campaign?.rules, a.platform) && canUpload(a) && !igBrowser(a));
+    .filter((a) => on[a.platform] && campaignAllows(cfg.campaign?.rules, a.platform) && canUpload(a) && !igBrowser(a) && !xBrowser(a)); // X too: a real X post only when the owner presses Post
   if (!ready.length) {
     log.warn(`publish: clip ${clipId} has no ${kind} account`);
     bark('Not posted', `Clip ${clipId} is approved, but there is no ${kind} account to post it on. Add one under Money.`).catch(() => {});
@@ -296,9 +315,10 @@ export async function publishClip(db: Db, { clipId, accountId }: { clipId: numbe
   if (politicsBlocked(account.platform, `${clip.title ?? ''} ${clip.transcript ?? ''}`)) return log.warn(`clip ${clipId} touches politics, not posted to ${account.platform} (campaign rule)`);
   const { paid, text } = clipText(clip, cfg, account.platform as AccountPlatform);
   const pp = viaPostpeer(account.platform);
-  const studio = studioChannel(account), ttBrowser = tiktokBrowser(account), ig = igBrowser(account);
+  const studio = studioChannel(account), ttBrowser = tiktokBrowser(account), ig = igBrowser(account), xb = xBrowser(account);
   if (!pp && !ig && account.platform === 'instagram') return log.warn('Instagram posting needs POSTPEER_API_KEY or a logged-in Chrome (Log in on Accounts)');
-  const token = pp || studio || ttBrowser || ig ? '' : await accessToken(accountId, account.platform as Platform);
+  if (account.platform === 'x' && !xb) return log.warn('X posting needs a logged-in Chrome (Log in on Accounts)');
+  const token = pp || studio || ttBrowser || ig || xb ? '' : await accessToken(accountId, account.platform as Platform);
   // Reserve the post row before uploading: if the process dies mid-upload, the retry sees the row and does not post twice.
   const postId = db.insert(posts).values({ clipId, accountId, platform: account.platform, postedAt: now }).returning({ id: posts.id }).get().id;
   let r: { externalId: string; url: string | null };
@@ -307,6 +327,7 @@ export async function publishClip(db: Db, { clipId, accountId }: { clipId: numbe
       : studio ? await youtubeStudio(studio, clip.filePath, text, paid, `${clipId}-${accountId}`, studioDetails(cfg))
       : ttBrowser ? await tiktokStudio(accountId, clip.filePath, text.title, paid, `${clipId}-${accountId}`) // the worker refuses to post a paid clip without TikTok's disclosure
       : ig ? await instagramWeb(accountId, clip.filePath, text.title, `${clipId}-${accountId}`)
+      : xb ? await xWeb(accountId, clip.filePath, text.title, paid, `${clipId}-${accountId}`)
       : account.platform === 'youtube' ? await youtube(token, clip.filePath, text, paid) : await tiktok(token, clip.filePath, text, paid);
   } catch (e) {
     db.delete(posts).where(eq(posts.id, postId)).run(); // clean failure: nothing went up, so the retry may post again

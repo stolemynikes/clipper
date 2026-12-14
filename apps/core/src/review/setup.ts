@@ -15,18 +15,18 @@ import { logger } from '../log.ts';
 
 const log = logger('setup');
 export type Platform = 'youtube' | 'tiktok'; // platforms with our own OAuth app
-export type AccountPlatform = Platform | 'instagram'; // Instagram via PostPeer or its own logged-in Chrome
+export type AccountPlatform = Platform | 'instagram' | 'x'; // Instagram via PostPeer or its own logged-in Chrome; X only via its Chrome
 const KINDS = ['streamers', 'talk', 'music', 'product'] as const;
 const isKind = (k: unknown): k is (typeof KINDS)[number] => KINDS.includes(k as never);
-const LOGIN: Record<AccountPlatform, string> = { tiktok: 'https://www.tiktok.com/login', youtube: 'https://accounts.google.com/', instagram: 'https://www.instagram.com/accounts/login/' };
+const LOGIN: Record<AccountPlatform, string> = { tiktok: 'https://www.tiktok.com/login', youtube: 'https://accounts.google.com/', instagram: 'https://www.instagram.com/accounts/login/', x: 'https://x.com/i/flow/login' };
 const CHROME = [join(process.env.ProgramFiles ?? 'C:/Program Files', 'Google/Chrome/Application/chrome.exe'), join(process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)', 'Google/Chrome/Application/chrome.exe'), join(process.env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe')];
-const SIGNUP: Record<AccountPlatform, string> = { tiktok: 'https://www.tiktok.com/signup', youtube: 'https://www.youtube.com/create_channel', instagram: 'https://www.instagram.com/accounts/emailsignup/' };
+const SIGNUP: Record<AccountPlatform, string> = { tiktok: 'https://www.tiktok.com/signup', youtube: 'https://www.youtube.com/create_channel', instagram: 'https://www.instagram.com/accounts/emailsignup/', x: 'https://x.com/i/flow/signup' };
 /** Brand kit per account kind (Ink style, data/branding/ink): what the owner pastes when making a new account. */
 export const KIT: Partial<Record<string, { name: string; handle: string; bio: string; avatar: string }>> = {
   streamers: { name: 'STASH ✦', handle: 'stashclipsdaily', bio: 'The best stream moments, every day ✦', avatar: '/setup/kit/stash-avatar.png' },
   music: { name: 'ENCORE ✦', handle: 'encoreclipsstash', bio: 'Live music moments worth replaying ✦', avatar: '/setup/kit/encore-avatar.png' },
 };
-export const LABEL: Record<AccountPlatform, string> = { youtube: 'YouTube Shorts', tiktok: 'TikTok', instagram: 'Instagram Reels' };
+export const LABEL: Record<AccountPlatform, string> = { youtube: 'YouTube Shorts', tiktok: 'TikTok', instagram: 'Instagram Reels', x: 'X' };
 const port = () => Number(process.env.REVIEW_PORT || 8787);
 
 export const APPS: Record<Platform, {
@@ -117,7 +117,7 @@ export const keysSet = (p: Platform) => Boolean(process.env[APPS[p].idKey] && pr
 
 /** How an account posts: via PostPeer, needs PostPeer or its own logged-in Chrome (Instagram), or our own OAuth app. */
 export const accountVia = (platform: string) =>
-  platform === 'instagram' && !hasPostpeer() ? 'needs_postpeer' : platform !== 'youtube' && hasPostpeer() ? 'postpeer' : 'oauth';
+  platform === 'x' || (platform === 'instagram' && !hasPostpeer()) ? 'needs_postpeer' : platform !== 'youtube' && hasPostpeer() ? 'postpeer' : 'oauth';
 // Relative everywhere: YouTube's redirect stays loopback, so a phone login ends on an error page whose address the owner pastes back (/setup/paste).
 export const connectUrl = (a: { id: number; platform: string }) => `/connect/${a.id}`;
 
@@ -249,7 +249,7 @@ export async function setupRoute(db: Db, req: IncomingMessage, res: ServerRespon
   if (p === '/setup/account') {
     const b = await body(req);
     const name = typeof b.name === 'string' ? b.name.trim().slice(0, 60) : '';
-    if (!(isPlatform(b.platform) || b.platform === 'instagram') || !name) return (text(res, 400, 'Pick a platform and give it a name.'), true);
+    if (!(isPlatform(b.platform) || b.platform === 'instagram' || b.platform === 'x') || !name) return (text(res, 400, 'Pick a platform and give it a name.'), true);
     const sid = b.streamerId ? Number(b.streamerId) : null;
     if (sid !== null && !db.select().from(streamers).where(eq(streamers.id, sid)).get()) return (text(res, 400, 'Unknown campaign.'), true);
     const kind = b.kind ?? 'streamers';

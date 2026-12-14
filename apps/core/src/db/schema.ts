@@ -65,7 +65,7 @@ export const clips = sqliteTable('clips', {
 // One row per social account. Linked to a streamer = that streamer's campaign. OAuth refresh token lives in .env (ACCOUNT_<id>_TOKEN), never here.
 export const accounts = sqliteTable('accounts', {
   id: id(),
-  platform: text('platform', { enum: ['tiktok', 'youtube', 'instagram'] }).notNull(),
+  platform: text('platform', { enum: ['tiktok', 'youtube', 'instagram', 'x'] }).notNull(),
   name: text('name').notNull(),
   streamerId: integer('streamer_id').references(() => streamers.id),
   kind: text('kind', { enum: ['streamers', 'talk', 'music', 'product'] }).notNull().default('streamers'), // which campaigns it posts: one niche per account
@@ -76,7 +76,7 @@ export const posts = sqliteTable('posts', {
   id: id(),
   clipId: integer('clip_id').notNull().references(() => clips.id),
   accountId: integer('account_id').notNull().references(() => accounts.id),
-  platform: text('platform', { enum: ['tiktok', 'youtube', 'instagram'] }).notNull(),
+  platform: text('platform', { enum: ['tiktok', 'youtube', 'instagram', 'x'] }).notNull(),
   url: text('url'),
   externalId: text('external_id'), // YouTube video id; TikTok 'publish:<id>' until the post id is known
   postedAt: integer('posted_at', { mode: 'timestamp_ms' }),

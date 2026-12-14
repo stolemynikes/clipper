@@ -125,10 +125,10 @@ export function History() {
   );
 }
 
-const PLATFORMS: [string, string][] = [['tiktok', 'TikTok'], ['youtube', 'YouTube'], ['instagram', 'Instagram']];
+const PLATFORMS: [string, string][] = [['tiktok', 'TikTok'], ['youtube', 'YouTube'], ['instagram', 'Instagram'], ['x', 'X']];
 const KINDS: [Account['kind'], string][] = [['streamers', 'Streams and gaming'], ['talk', 'Podcast and show'], ['music', 'Music'], ['product', 'Product']];
 const kindName = (k: string) => KINDS.find(([v]) => v === k)?.[1] ?? k;
-const PROFILE: Record<string, string> = { youtube: 'https://www.youtube.com/@', tiktok: 'https://www.tiktok.com/@', instagram: 'https://www.instagram.com/' };
+const PROFILE: Record<string, string> = { youtube: 'https://www.youtube.com/@', tiktok: 'https://www.tiktok.com/@', instagram: 'https://www.instagram.com/', x: 'https://x.com/' };
 // Fan/clip page names: platforms ban accounts that pose as the streamer, so every idea says "clips".
 // Less common combos first: short ones like "<name>clips" are usually taken already.
 const ideasFor = (n: string) => [n + '.clips.hq', n + 'clipzone', n + '.moments.tv', 'daily' + n + 'clips', n + 'clips.vault', n + '_highlights_hq'];
@@ -214,7 +214,7 @@ function AccountCard({ a, data }: { a: Account; data: AccountsData }) {
         </ul></div> : null}
       <div className="flex flex-wrap gap-2 mt-auto">
         {kit ? <button className={`btn ${a.studio ? "" : "btn-1"}`} onClick={() => openLogin(true)} disabled={opening} aria-busy={opening} title="Opens the sign-up page in this account's own Chrome window on the PC"><Icon name="plus" size={16} />Sign up</button> : null}
-        {a.studio ? <span className="flex-1 self-center text-[13px] text-m">{a.platform === 'instagram' ? "Posts through Instagram in Snip's Chrome when you press Post" : `Uploads through ${a.platform === 'tiktok' ? 'TikTok' : 'YouTube'} Studio in Snip's Chrome`}</span> : a.via === 'oauth' ? (app?.ready
+        {a.studio ? <span className="flex-1 self-center text-[13px] text-m">{a.platform === 'instagram' || a.platform === 'x' ? `Posts through ${a.platform === 'x' ? 'X' : 'Instagram'} in Snip's Chrome when you press Post` : `Uploads through ${a.platform === 'tiktok' ? 'TikTok' : 'YouTube'} Studio in Snip's Chrome`}</span> : a.via === 'oauth' ? (app?.ready
           ? <a href={a.connectUrl} className={`btn flex-1 no-underline ${a.connected ? '' : 'btn-1'}`}><Icon name="link" size={16} />{a.connected ? 'Connect again' : 'Connect account'}</a>
           : <button className="btn flex-1" disabled><Icon name="link" size={16} />Connect account</button>) : <span className="flex-1" />}
         {a.platform !== 'youtube' ? <button className="btn" onClick={() => openLogin()} disabled={opening} aria-busy={opening} title="Opens this account's own Chrome window on the PC">

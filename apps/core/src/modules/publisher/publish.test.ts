@@ -158,3 +158,11 @@ test('postText: YouTube description opens with a real quote from the clip', () =
   const d = postText('youtube', { title: 'He hit the shot', streamer: 'Clix', tag: '@Clix', disclosure: '#ad', quote: 'no way that just happened', source: 'https://www.twitch.tv/clix' }).description;
   assert.equal(d, '#ad\n\n"no way that just happened"\n\nClip from: https://www.twitch.tv/clix\n\n@Clix #Clix #shorts');
 });
+
+test('postText x: fits 280 chars, keeps #ad and campaign tags whole, at most 3 hashtags', () => {
+  const t = postText('x', { title: 'word '.repeat(80).trim(), streamer: 'Jynxzi', tag: '@jynxzi', disclosure: '#ad', hashtags: ['#cr'], extra: ['#gaming', '#clips'] }).title;
+  assert.ok(t.length <= 280, String(t.length));
+  assert.ok(t.endsWith('#ad @jynxzi #Jynxzi #cr'), t);
+  assert.ok(!t.includes('#fyp'));
+  assert.equal(postText('x', { title: 'short', streamer: 'A', tag: '', disclosure: null }).title, 'short #A');
+});

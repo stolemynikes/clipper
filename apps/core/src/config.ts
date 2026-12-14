@@ -9,7 +9,7 @@ export interface Settings {
   scoring: ScoringConfig;
   clip: { minSec: number; maxSec: number; targetSec?: [number, number]; disclosure: boolean; disclosureText: string; disclosureSec: number; disclosureInVideo?: boolean; disclosureInText?: boolean; captionStyle?: CaptionStyle; chatBurst?: boolean; chatCards?: boolean; censor: { platforms: string[]; words: string[] } };
   limits: { maxPostsPerAccountPerDay: number; maxPostsPerAccountPerWeek?: number };
-  platforms: Record<'tiktok' | 'youtube' | 'instagram', boolean>;
+  platforms: Record<'tiktok' | 'youtube' | 'instagram', boolean> & { x?: boolean };
   publish?: { tiktokPublic?: boolean; auto?: boolean; gapMin?: number };
   gamePause?: { enabled?: boolean; processes?: string[] }; // heavy jobs wait while a game runs (default on); processes: extra exe names
   titles?: { model: string };
