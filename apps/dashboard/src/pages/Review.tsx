@@ -86,7 +86,7 @@ export function Review({ focus }: { focus?: number }) {
 
   const [sLabel, sTone] = strength(c.strength), total = gone.length + list.length;
   return (
-    <Page kicker={`Clip ${gone.length + 1} of ${total} · ${c.streamer} · ${ago(c.at)}`} title={c.title ?? `${c.streamer} clip`}>
+    <Page kicker={`Clip ${gone.length + 1} of ${total} · ${c.streamer} · made ${ago(c.at).toLowerCase()}, ${new Date(c.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`} title={c.title ?? `${c.streamer} clip`}>
       {chips}
       <div className="flex flex-col md:flex-row gap-6 md:flex-1 md:min-h-0">
         <div className="flex flex-col gap-4 md:w-fit md:max-w-[396px] shrink-0 md:min-h-0">

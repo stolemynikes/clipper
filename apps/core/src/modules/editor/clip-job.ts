@@ -166,8 +166,9 @@ export async function fetchSection(url: string, from: number, to: number, out: s
 /** retest: practice moment rendered before, raw window kept; encode only the proposals it has not tried.
  *  redo: render a reviewed moment again from scratch into its existing clip row (lost or badly framed clip.mp4).
  *  hook: redo only, replaces the generated hook (owner-checked card text, e.g. a wrong name in the scene).
+ *  review: redo only, puts the clip back in the review list (e.g. skipped before the fix).
  *  look: owner swapped the layout on the review page; re-encode clip.mp4 only, title, status and review stay. */
-export async function renderClip(db: Db, { momentId, practice, retest, proof, redo, look, hook }: { momentId: number; practice?: boolean; retest?: boolean; proof?: string[]; redo?: boolean; look?: Look; hook?: string }) {
+export async function renderClip(db: Db, { momentId, practice, retest, proof, redo, look, hook, review }: { momentId: number; practice?: boolean; retest?: boolean; proof?: string[]; redo?: boolean; look?: Look; hook?: string; review?: boolean }) {
   const moment = db.select().from(moments).where(eq(moments.id, momentId)).get();
   if (!moment) throw new Error(`moment ${momentId} not found`);
   const prev = db.select().from(clips).where(eq(clips.momentId, momentId)).get(), old = redo || look ? undefined : prev;
@@ -419,7 +420,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
 
   if (old) db.update(clips).set({ filePath: join(dir, 'clip.mp4'), durationSec, transcript, compliance: { ...compliance, music, look: shown } }).where(eq(clips.id, old.id)).run();
   const row = { momentId, filePath: join(dir, 'clip.mp4'), durationSec, transcript, compliance: { ...compliance, music, look: shown }, title: title?.title, hook: title?.hook, titleStyle: title?.style };
-  const clip = old ?? (prev ? db.update(clips).set(row).where(eq(clips.id, prev.id)).returning().get()
+  const clip = old ?? (prev ? db.update(clips).set({ ...row, createdAt: new Date(), ...(review && { status: 'pending_review' as const }) }).where(eq(clips.id, prev.id)).returning().get()
     : db.insert(clips).values({ ...row, ...(practice && { status: 'practice' as const }) }).returning().get());
   db.update(moments).set({ status: 'rendered' }).where(eq(moments.id, momentId)).run();
   enqueue(db, practice ? 'practice.judge' : 'clip.judge', { clipId: clip.id, ...(old && { retest: true }) }); // judge then asks for review (not for practice)
