@@ -17,7 +17,7 @@ import { CHAT_BOX, CHAT_LAG, renderTwitchChat, vodIdOf } from './twitch-chat.ts'
 import { checkClip, isSteadyMusic, MUSIC_WARN, needsDisclosure, type Music } from '../compliance/compliance.ts';
 import { findDuplicate } from '../compliance/duplicate.ts';
 import { accountStats } from '../../review/setup.ts';
-import { captionSpot, chatSpot, coldOpenArgs, jumpCutArgs, jumpCuts, parseSilence, SILENCE_AF, duckFilter, faceTrouble, ffmpegArgs, filterGraph, followPath, hookSpot, type Layout, quietMusic, speechInMusic, duckMixArgs, type Rect, stackTop, teaserSpan } from './render.ts';
+import { captionSpot, chatSpot, clearOfText, coldOpenArgs, jumpCutArgs, jumpCuts, parseSilence, SILENCE_AF, duckFilter, faceTrouble, ffmpegArgs, filterGraph, followPath, hookSpot, type Layout, quietMusic, speechInMusic, duckMixArgs, type Rect, stackTop, teaserSpan } from './render.ts';
 import { buildAss, type Word } from './subtitles.ts';
 import { makeTitle, songContext, takenTitles } from '../publisher/titles.ts';
 import { frames } from '../judge/judge.ts';
@@ -114,6 +114,16 @@ async function renderedFaces(file: string): Promise<Rect[][]> {
   } catch (e) {
     log.warn(`face check failed: ${(e as Error).message}`);
     return [];
+  }
+}
+
+/** Burned-in text boxes in the source over [start, end] (workers/text_zones.py); none when the check fails (never blocks). */
+async function textZones(src: string, start: number, end: number): Promise<Pick<Layout, 'text' | 'aspect'>> {
+  try {
+    return JSON.parse(await runCmd(paths.pythonBin, [join(paths.rootDir, 'workers', 'text_zones.py'), JSON.stringify({ input: src, start, end })]));
+  } catch (e) {
+    log.warn(`text_zones failed, captions keep their spot: ${(e as Error).message}`);
+    return {};
   }
 }
 
@@ -243,6 +253,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
 
   // layout: whole on a stream = IRL, no webcam: a found face would become a fake cam panel cropped from the room.
   let layout = isFootage(cfg) ? await footageLayout(src, cfg, lead, cut) : cfg.layout === 'whole' ? WHOLE : await detectLayout(src, cfg.facecam ?? null, lead, cut);
+  if (isFootage(cfg) && !layout.cam) layout = { ...layout, ...await textZones(src, lead, cut) }; // reposted Shorts carry their own captions/title box
   // 2+ people on screen: caption colour per speaker, only when live or a tested proposal wants it (owner: test first).
   if ((layout.faces ?? 0) >= 2 && (live.speakerColors || props.some((p) => p.change.speakerColors))) await tagSpeakers(src, lead, cut, words);
   if (look && !layout.cam) { rmSync(src, { force: true }); if (prev) db.update(clips).set({ compliance: { ...prev.compliance, look: 'none' } }).where(eq(clips.id, prev.id)).run(); return log.warn(`look ${momentId}: no cam scene, one layout only`); }
@@ -298,7 +309,10 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
     renameSync(join(dir, 'duck.mp4'), join(dir, out)); rmSync(join(dir, 'voc.wav')); rmSync(join(dir, 'mus.wav'));
   };
   // nocam content sits at y~555-1365 on the blurred bg: captions just below it. fullcam: off the face. Shift capped above the app buttons.
-  const capY = (ch: Change, l = layout) => Math.min(1560, (l.cam ? 900 + stackTop(l) : l.scene === 'nocam' ? 1460 : captionSpot(l)) + (ch.captionShift ?? 0));
+  const capY = (ch: Change, l = layout) => {
+    const y = Math.min(1560, (l.cam ? 900 + stackTop(l) : l.scene === 'nocam' ? 1460 : captionSpot(l)) + (ch.captionShift ?? 0));
+    return l.cam ? y : clearOfText(l, y); // after the look's shift: that is where the captions really land
+  };
   // Crop that pans with the person: only a one-face full-cam scene, and only when the face really moves (else a byte copy).
   const follow = layout.scene === 'fullcam' && (layout.faces ?? 1) < 2 && layout.content && (live.followFace || props.some((p) => p.change.followFace));
   const pan = follow ? await facePan(src, layout, lead, cut) : null;

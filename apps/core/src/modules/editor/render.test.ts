@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { captionSpot, chatSpot, duckFilter, coldOpenArgs, faceTrouble, ffmpegArgs, filterGraph, jumpCutArgs, jumpCuts, parseSilence, quietMusic, speechInMusic, duckMixArgs, stackTop, teaserSpan } from './render.ts';
+import { captionSpot, chatSpot, clearOfText, duckFilter, coldOpenArgs, faceTrouble, ffmpegArgs, filterGraph, jumpCutArgs, jumpCuts, parseSilence, quietMusic, speechInMusic, duckMixArgs, stackTop, teaserSpan } from './render.ts';
 
 test('facecam layout stacks 768 + 1152 = 1920 and burns subs', () => {
   const g = filterGraph({ cam: { x: 0.75, y: 0, w: 0.25, h: 0.25 } }, 'subs.ass', '../fonts');
@@ -149,4 +149,13 @@ test('jumpCuts: only quiet word gaps, padded, not in disclosure or payoff; parse
   assert.deepEqual(jumpCuts(w, [[0, 13.5]], 0, [99, 99], 1, 0.2, 13.5).at(-1), [8.2, 11.8]); // tail under 1 s stays
   const a = jumpCutArgs('in.mp4', 'out.mp4', [[1.2, 2.8]], 'libx264');
   assert.ok(a.includes("select='not(between(t,1.2,2.8))',setpts=N/FRAME_RATE/TB"));
+});
+
+test('clearOfText moves captions off burned-in source text, nearest side', () => {
+  const nocam = { scene: 'nocam' as const, content: { x: 0, y: 0, w: 1, h: 1 }, aspect: 16 / 9, text: [{ x: 0.37, y: 0.69, w: 0.26, h: 0.16 }] };
+  assert.equal(clearOfText(nocam, 1100), 969); // box at output y ~1076-1173 on a centered 16:9 band
+  assert.equal(clearOfText(nocam, 1460), 1460); // already clear
+  const full = { scene: 'fullcam' as const, content: { x: 0.2, y: 0, w: 0.6, h: 1 }, text: [{ x: 0.3, y: 0.65, w: 0.4, h: 0.1 }] };
+  assert.equal(clearOfText(full, 1300), 1142);
+  assert.equal(clearOfText({ ...full, text: [{ x: 0, y: 0.65, w: 0.15, h: 0.1 }] }, 1300), 1300); // text outside the crop
 });

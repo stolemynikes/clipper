@@ -26,11 +26,11 @@ MIN_FACE_MOTION = 2.0  # mean frame diff inside a face box; measured: real faces
 W, H = 640, 360  # analysis size; fractions are resolution independent
 
 
-def read_frames(path: str, start: float = 0, end: float | None = None) -> list[tuple[np.ndarray, np.ndarray]]:
+def read_frames(path: str, start: float = 0, end: float | None = None, size: tuple[int, int] = (W, H)) -> list[tuple[np.ndarray, np.ndarray]]:
     """Pairs of frames ~0.2s apart at SAMPLES points; the pair difference is the motion."""
     img = cv2.imread(path) if path.lower().endswith((".jpg", ".png")) else None
     if img is not None:
-        f = cv2.resize(img, (W, H))
+        f = cv2.resize(img, size)
         return [(f, f)]
     cap = cv2.VideoCapture(path)
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
@@ -46,7 +46,7 @@ def read_frames(path: str, start: float = 0, end: float | None = None) -> list[t
             cap.grab()
         ok_b, b = cap.read()
         if ok_a and ok_b:
-            pairs.append((cv2.resize(a, (W, H)), cv2.resize(b, (W, H))))
+            pairs.append((cv2.resize(a, size), cv2.resize(b, size)))
     cap.release()
     if not pairs:
         raise SystemExit(f"no frames read from {path}")

@@ -1,7 +1,7 @@
 // ffmpeg 9:16 render: facecam on top (1080x768), gameplay below (1080x1152), captions burned in.
 export interface Rect { x: number; y: number; w: number; h: number } // fractions of the source frame
 
-export interface Layout { scene?: 'cam' | 'fullcam' | 'nocam'; cam?: Rect | null; content?: Rect | null; fit?: 'full' | 'stack'; faces?: number; face?: Rect; pan?: [number, number][] } // from workers/face_track.py; pan: fullcam crop-left keyframes [t, x] (followPath)
+export interface Layout { scene?: 'cam' | 'fullcam' | 'nocam'; cam?: Rect | null; content?: Rect | null; fit?: 'full' | 'stack'; faces?: number; face?: Rect; pan?: [number, number][]; text?: Rect[]; aspect?: number } // from workers/face_track.py; pan: fullcam crop-left keyframes [t, x] (followPath); text + aspect: workers/text_zones.py
 
 const BOX = { x: 16, w: 560, h: 340 }; // chat box / card stack in a 1080x1920 frame (CHAT_BOX)
 const TOP_SAFE = 150; // below the platform's top tabs
@@ -25,6 +25,28 @@ export function captionSpot(layout: Layout, def = 1300): number {
   if (b.chin + 16 + CAP_HALF <= CAP_MAX) return Math.max(def, Math.round(b.chin + 16 + CAP_HALF));
   if (b.head - 16 - CAP_HALF >= TOP_SAFE) return Math.round(b.head - 16 - CAP_HALF);
   return CAP_MAX;
+}
+
+/** Burned-in source text (layout.text) as output-pixel boxes. fullcam: content fills 9:16; nocam: content 1080 wide, centered on the blur. */
+function textBoxes(l: Layout) {
+  const c = l.content;
+  if (!l.text?.length || !c || l.cam) return [];
+  const h = l.scene === 'fullcam' ? 1920 : 1080 * c.h / (c.w * (l.aspect ?? 16 / 9)), top = (1920 - h) / 2;
+  return l.text.map((t) => ({ x0: (t.x - c.x) / c.w * 1080, x1: (t.x + t.w - c.x) / c.w * 1080, y0: top + (t.y - c.y) / c.h * h, y1: top + (t.y + t.h - c.y) / c.h * h }));
+}
+
+/** Caption center y moved off burned-in source text: the nearest spot just above or below a text box that covers
+ *  neither text nor the fullcam face (so above the hair when the text sits right under the chin) and stays inside the safe
+ *  area; y itself when it is clear or nothing fits. */
+export function clearOfText(l: Layout, y: number): number {
+  const boxes = textBoxes(l).filter((b) => b.x1 > 140 && b.x0 < 940 && b.y1 > 0 && b.y0 < 1920); // captions span ~x 140-940
+  const f = faceBand(l);
+  const avoid = f ? [...boxes, { y0: f.head, y1: f.chin }] : boxes;
+  const clear = (v: number, bs: { y0: number; y1: number }[]) => bs.every((b) => v + CAP_HALF <= b.y0 || v - CAP_HALF >= b.y1);
+  if (clear(y, boxes)) return y;
+  const spots = avoid.flatMap((b) => [Math.round(b.y0 - 16 - CAP_HALF), Math.round(b.y1 + 16 + CAP_HALF)])
+    .filter((v) => v - CAP_HALF >= TOP_SAFE && v <= CAP_MAX && clear(v, avoid));
+  return spots.length ? spots.reduce((p, q) => (Math.abs(q - y) < Math.abs(p - y) ? q : p)) : y;
 }
 
 /** On-screen title center y, or null when it would cover the face. cam: over the streamer's chest at the cam panel's bottom
