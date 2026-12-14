@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { songFades, soundFacts, withCard } from './clip-job.ts';
+import { cardText, songFades, soundFacts, withCard } from './clip-job.ts';
 
 test('withCard adds a 2.5 s title card, stripped of ASS codes and emoji; none leaves the .ass as is', () => {
   const ass = '[Events]\nDialogue: 0,0:00:00.00,0:00:05.00,Tag,,0,0,0,,x\n';
@@ -22,4 +22,13 @@ test('soundFacts: real near-silence and swells are named; a steady song says it 
   assert.match(soundFacts(hush), /swells \d+ dB louder at [56]s/);
   assert.doesNotMatch(soundFacts(hush), /never drops out/);
   assert.equal(soundFacts([-20, -20]), 'Sound: unknown.');
+});
+
+test('cardText: a brief asking for on-screen text always gets a card, the title when the hook was dropped', () => {
+  const must = ['Keep live audio', 'Must include on-screen text'];
+  assert.equal(cardText({ title: 'Rehearsal 🎶', hook: '', footageText: false }, must), 'Rehearsal 🎶');
+  assert.equal(cardText({ title: 'T', hook: 'A × B · CMAs', footageText: true }, must), 'A × B · CMAs');
+  assert.equal(cardText({ title: 'T', hook: 'A × B · CMAs', footageText: true }, ['Keep live audio']), null);
+  assert.equal(cardText({ title: 'T', hook: '', footageText: false }, undefined), null);
+  assert.equal(cardText(null, must), null);
 });

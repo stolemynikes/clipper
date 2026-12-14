@@ -41,6 +41,12 @@ export function withCard(ass: string, card: string | null | undefined, y = 470):
   return text ? `${ass.trimEnd()}\nDialogue: 5,0:00:00.00,0:00:0${CARD_SEC.toFixed(2)},Hook,,0,0,0,,{\\pos(540,${y})\\fad(200,400)}${text}\n` : ass;
 }
 
+/** Card text for music footage. A brief that asks for on-screen text always gets one, over the footage's own text too, and the title when the hook was dropped (unknown name). */
+export function cardText(t: { title?: string | null; hook?: string | null; footageText?: boolean } | null | undefined, notes: unknown): string | null {
+  const must = Array.isArray(notes) && notes.some((n) => /on-?screen (text|title)/i.test(String(n)));
+  return !t ? null : must ? t.hook || t.title || null : t.footageText ? null : t.hook || null;
+}
+
 /** Song cut points: short fade in, longer fade out, so the clip never starts or stops with a click. */
 export const songFades = (durSec: number) => `afade=t=in:d=0.3,afade=t=out:st=${Math.max(0, durSec - 1).toFixed(2)}:d=1`;
 
@@ -273,7 +279,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const calm = matchChat(t.words, chatLines).map((c) => ({ ...c, s: Math.max(0, c.s - lead), e: Math.min(c.e, cut) - lead })).filter((c) => c.e > 0.5 && c.s < durationSec); // burst off: only reacted-to cards
 
   const genre = isFootage(cfg) && cfg.genre ? GENRES[cfg.genre] : undefined;
-  const title = look ? (prev?.hook ? { title: prev.title ?? '', hook: prev.hook, style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(song ? songContext(source.url, cfg, transcript, soundFacts((await loudness(src, 1).catch(() => [])).slice(Math.floor(lead), Math.ceil(cut)))) : transcript, cfg.name, pickStyle(styleStats(db)), kind, song ? await frames(src, cut - lead, 360, [0.2, 0.5, 0.8].map((f) => lead + (cut - lead) * f)).catch(() => []) : [], takenTitles(db, source.streamerId, prev?.id)); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
+  const title = look ? (prev?.hook || prev?.title ? { title: prev.title ?? '', hook: prev.hook ?? '', style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(song ? songContext(source.url, cfg, transcript, soundFacts((await loudness(src, 1).catch(() => [])).slice(Math.floor(lead), Math.ceil(cut)))) : transcript, cfg.name, pickStyle(styleStats(db)), kind, song ? await frames(src, cut - lead, 360, [0.2, 0.5, 0.8].map((f) => lead + (cut - lead) * f)).catch(() => []) : [], takenTitles(db, source.streamerId, prev?.id)); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
   const sfx = (music?.sfx ?? []).map(([a, b, w]) => [a - lead, b - lead, w] as [number, number, string]).filter(([a]) => a >= 0);
   // A flagged stem ducks the whole window: per-frame stem spans miss frames between runs (moment 965 kept a loud song at 4-6 s).
   const musicRel = (isFootage(cfg) ? [] : [...music?.musicSec ?? [], ...((music?.stemRatio ?? 0) >= MUSIC_WARN ? [[lead, cut] as [number, number]] : [])]).map(([a, b]) => [Math.max(0, a - lead), b - lead] as [number, number]).filter(([, b]) => b > 0);
@@ -336,7 +342,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
       censor,
       // stack: everything moves down with the centered block; chat sits on the game's bottom edge. Shift capped above the app buttons.
       captionY, chatY: layout.cam ? (dy ? chatTop : captionY > 1300 ? 820 : 1460) : spot ?? 150, burstY: layout.cam ? (dy ? chatTop : 1600) : spot ?? 150, // cam: chat line low on the game, above the tag
-    }), song && !(title && 'footageText' in title && title.footageText) ? title?.hook : null, hookSpot(lay) ?? undefined)); // footage with its own caption/@tags: no card on top of it
+    }), song ? cardText(title, cfg.campaign?.rules?.notes) : null, hookSpot(lay) ?? undefined)); // footage with its own caption/@tags: no card on top of it, unless the brief asks for text
     // cwd = clip dir + relative forward-slash paths: avoids escaping "E:" inside the ffmpeg filter string.
     const graph = filterGraph(lay, subs, fwd(relative(dir, join(paths.rootDir, 'assets', 'fonts'))),
       twitchChat && burstOn(ch) && (layout.cam || spot != null) ? { at: twitchChat.at, dur: twitchChat.dur, x: 16, y: layout.cam ? (dy ? chatTop : 1564) : spot! } : undefined);
