@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatGaps, parseChat, songStart } from './analyze.ts';
+import { chatGaps, parseChat, songStart, spansOf } from './analyze.ts';
 
 test('parseChat maps TwitchDownloader comments', () => {
   assert.deepEqual(parseChat({ comments: [{ content_offset_seconds: 12.5, message: { body: 'KEKW' } }, { content_offset_seconds: 13 }] }),
@@ -43,4 +43,11 @@ test('songStart: music opens 1 s before the biggest loudness rise before the pea
   assert.equal(songStart(m, audio, 5, lim).start, 59);
   assert.equal(songStart(m, audio.map(() => -20), 5, lim), m); // flat: no section found
   assert.equal(songStart(m, [], 5, lim), m); // whole short video: no loudness read
+});
+
+test('spansOf keeps chapters of the wanted game, undefined without chapters', () => {
+  const ch = [{ start_time: 0, end_time: 991, title: 'Just Chatting' }, { start_time: 991, end_time: 9425, title: 'Chess' }, { start_time: 9425, end_time: 17497, title: 'Fortnite' }];
+  assert.deepEqual(spansOf(ch, ['fortnite']), [[9425, 17497]]);
+  assert.deepEqual(spansOf(ch, ['Minecraft']), []);
+  assert.equal(spansOf([], ['Fortnite']), undefined);
 });

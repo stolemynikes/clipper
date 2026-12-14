@@ -16,6 +16,18 @@ import { kindFor } from '../practice/proposals.ts';
 
 const log = logger('vod-clipper');
 
+/** [from, to] of the VOD's chapters whose game is one of `games` (case-insensitive).
+ *  shortcut: a VOD with no chapters (one game all stream) is allowed whole; check its game via Helix if that lets wrong games through. */
+export function spansOf(chapters: { start_time: number; end_time: number; title: string }[] | null | undefined, games: string[]): [number, number][] | undefined {
+  if (!chapters?.length) return undefined;
+  const want = games.map((g) => g.toLowerCase());
+  return chapters.filter((c) => want.includes(c.title.toLowerCase())).map((c) => [c.start_time, c.end_time]);
+}
+async function gameSpans(url: string, games: string[]) {
+  const info = JSON.parse(await runCmd('yt-dlp', ['-J', '--skip-download', '--no-warnings', url], { timeoutMs: 120_000 })) as { chapters?: { start_time: number; end_time: number; title: string }[] };
+  return spansOf(info.chapters, games);
+}
+
 /** TwitchDownloaderCLI chat JSON -> messages. */
 export function parseChat(json: { comments?: { content_offset_seconds: number; commenter?: { display_name?: string }; message?: { body?: string } }[] }): ChatMessage[] {
   return (json.comments ?? []).map((c) => ({ t: c.content_offset_seconds, text: c.message?.body ?? '', user: c.commenter?.display_name ?? '' }));
@@ -158,7 +170,9 @@ export async function analyzeVod(db: Db, { sourceId, vodId, practice }: { source
     chat = await downloadChat(vodId, dir, source.durationSec ?? 0);
     viewerClips = (await getVodClips(vod)).map((c) => ({ offset: c.vod_offset!, duration: c.duration }));
     // shortcut: audioPeak not computed for VODs yet (needs the full audio track); weight has no effect until it is.
-    picked = pickMoments({ durationSec: source.durationSec ?? 0, chat, viewerClips }, settings.scoring, limits);
+    const allowed = cfg.campaign?.games?.length ? await gameSpans(source.url, cfg.campaign.games) : undefined;
+    if (allowed) log.info(`source ${sourceId}: only ${cfg.campaign!.games!.join('/')} parts`, { allowed });
+    picked = pickMoments({ durationSec: source.durationSec ?? 0, chat, viewerClips, allowed }, settings.scoring, limits);
   }
 
   for (const m of picked) {

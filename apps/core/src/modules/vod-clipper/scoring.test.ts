@@ -66,3 +66,9 @@ test("tailSec keeps the reaction after the peak, length still capped by maxSec",
   assert.equal(m[0].end, 311);
   assert.equal(m[0].start, 251);
 });
+
+test("allowed spans: peaks outside are skipped, clips stay inside the span", () => {
+  const m = pickMoments({ durationSec: 1200, chat: chat(1200, [300, 900]), allowed: [[880, 1200]] }, cfg, limits);
+  assert.deepEqual(m.map((x) => x.peakAt), [900]);
+  assert.equal(m[0].start, 880); // lead-in clamped to the span start
+});

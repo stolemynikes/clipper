@@ -28,6 +28,7 @@ export interface ScoreInput {
   chat: ChatMessage[];
   viewerClips?: ViewerClip[];
   audio?: number[]; // optional loudness per window (any scale), index = window
+  allowed?: [number, number][]; // only clip inside these [from, to] spans (seconds), e.g. the chapters of the campaign's game
 }
 
 function zScores(values: number[]): number[] {
@@ -76,12 +77,14 @@ export function pickMoments(input: ScoreInput, cfg: ScoringConfig, limits: ClipL
   const len = Math.min(limits.maxSec, Math.max(limits.minSec, cfg.leadInSec[1] + w));
   const order = windows.map((x, i) => ({ ...x, i })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
   const picked: Moment[] = [];
-  const topN = momentCount(input.durationSec, cfg.perHour);
+  const topN = momentCount(input.allowed ? input.allowed.reduce((s, [a, b]) => s + b - a, 0) : input.durationSec, cfg.perHour);
 
   for (const x of order) {
     if (picked.length >= topN) break;
-    const end = Math.min(input.durationSec, (x.i + 1) * w + (cfg.tailSec ?? 0));
-    const start = Math.max(0, end - len);
+    const span = input.allowed?.find(([a, b]) => x.i * w >= a && x.i * w < b);
+    if (input.allowed && !span) continue;
+    const end = Math.min(input.durationSec, span?.[1] ?? Infinity, (x.i + 1) * w + (cfg.tailSec ?? 0));
+    const start = Math.max(0, span?.[0] ?? 0, end - len);
     if (end - start < limits.minSec) continue;
     const hit = picked.find((p) => start < p.end && end > p.start);
     if (!hit) {
