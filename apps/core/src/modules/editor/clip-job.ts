@@ -165,8 +165,9 @@ export async function fetchSection(url: string, from: number, to: number, out: s
 
 /** retest: practice moment rendered before, raw window kept; encode only the proposals it has not tried.
  *  redo: render a reviewed moment again from scratch into its existing clip row (lost or badly framed clip.mp4).
+ *  hook: redo only, replaces the generated hook (owner-checked card text, e.g. a wrong name in the scene).
  *  look: owner swapped the layout on the review page; re-encode clip.mp4 only, title, status and review stay. */
-export async function renderClip(db: Db, { momentId, practice, retest, proof, redo, look }: { momentId: number; practice?: boolean; retest?: boolean; proof?: string[]; redo?: boolean; look?: Look }) {
+export async function renderClip(db: Db, { momentId, practice, retest, proof, redo, look, hook }: { momentId: number; practice?: boolean; retest?: boolean; proof?: string[]; redo?: boolean; look?: Look; hook?: string }) {
   const moment = db.select().from(moments).where(eq(moments.id, momentId)).get();
   if (!moment) throw new Error(`moment ${momentId} not found`);
   const prev = db.select().from(clips).where(eq(clips.momentId, momentId)).get(), old = redo || look ? undefined : prev;
@@ -280,6 +281,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
 
   const genre = isFootage(cfg) && cfg.genre ? GENRES[cfg.genre] : undefined;
   const title = look ? (prev?.hook || prev?.title ? { title: prev.title ?? '', hook: prev.hook ?? '', style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(song ? songContext(source.url, cfg, transcript, soundFacts((await loudness(src, 1).catch(() => [])).slice(Math.floor(lead), Math.ceil(cut)))) : transcript, cfg.name, pickStyle(styleStats(db)), kind, song ? await frames(src, cut - lead, 360, [0.2, 0.5, 0.8].map((f) => lead + (cut - lead) * f)).catch(() => []) : [], takenTitles(db, source.streamerId, prev?.id)); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
+  if (hook && title) title.hook = hook;
   const sfx = (music?.sfx ?? []).map(([a, b, w]) => [a - lead, b - lead, w] as [number, number, string]).filter(([a]) => a >= 0);
   // A flagged stem ducks the whole window: per-frame stem spans miss frames between runs (moment 965 kept a loud song at 4-6 s).
   const musicRel = (isFootage(cfg) ? [] : [...music?.musicSec ?? [], ...((music?.stemRatio ?? 0) >= MUSIC_WARN ? [[lead, cut] as [number, number]] : [])]).map(([a, b]) => [Math.max(0, a - lead), b - lead] as [number, number]).filter(([, b]) => b > 0);
