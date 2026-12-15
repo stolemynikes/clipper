@@ -152,13 +152,10 @@ export function Review({ focus }: { focus?: number }) {
             {/* Skip asks why in one tap: the reason teaches Snip whether the moment or the edit was wrong. */}
             {ask ? (
               <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .15 }} className="col-span-3 flex flex-col gap-2" role="group" aria-label="Why skip?">
-                <span className="kicker">Why skip? One tap</span>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                  {Object.entries(SKIPS).map(([k, label], i) => <button key={k} className="lk !h-12 text-[14px]" disabled={busy} onClick={() => decide(false, k)}>{label} <span className="kbd hidden md:inline">{i + 1}</span></button>)}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button className="btn" disabled={busy} onClick={() => decide(false)}>Skip, no reason</button>
-                  <button className="btn" onClick={() => setAsk(false)}>Cancel</button>
+                <div className="flex items-center justify-between"><span className="kicker">Why skip?</span><button className="text-sm text-m bg-transparent border-0 p-0 min-h-11 cursor-pointer hover:text-t" onClick={() => setAsk(false)}>Cancel</button></div>
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(SKIPS).map(([k, label], i) => <button key={k} className="h-10 px-3.5 rounded-full border border-line bg-s text-[14px] font-medium text-t cursor-pointer hover:border-a active:scale-[.97] transition disabled:opacity-50" disabled={busy} onClick={() => decide(false, k)}>{label}<span className="kbd hidden md:inline ml-1.5">{i + 1}</span></button>)}
+                  <button className="h-10 px-3.5 rounded-full border border-line bg-transparent text-[14px] text-m cursor-pointer hover:text-t transition disabled:opacity-50" disabled={busy} onClick={() => decide(false)}>No reason</button>
                 </div>
               </motion.div>
             ) : <button className="btn big" disabled={busy || c.swapping} onClick={() => setAsk(true)}><Icon name="x" />Skip <span className="kbd hidden md:inline">S</span></button>}
