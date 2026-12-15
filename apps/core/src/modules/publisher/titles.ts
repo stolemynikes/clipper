@@ -119,12 +119,18 @@ export async function generateTitle(transcript: string, streamer: string, model:
   return out;
 }
 
+/** Too little speech to title from words: the title then comes from frames (silent product demos, bloxclips). */
+export const fewWords = (t: string | null | undefined) => !t || t.split(' ').length < 8;
+const SILENT = '(Nobody speaks in this clip. The images are frames from it, in order: title what visibly happens or gets built, using only what you see. No person is on screen: do not use any name as if it were a person.)';
+
 /** Title + hook for a transcript, or null (then publish uses fallbackTitle). Runs before the final encode so the hook is burned in. */
-export async function makeTitle(transcript: string | null, streamer: string, style: TitleStyle, kind: Kind = 'gaming', images: string[] = [], taken: string[] = []): Promise<(TitleOut & { style: TitleStyle }) | null> {
-  if (!transcript || transcript.split(' ').length < 8) return null;
+export async function makeTitle(said: string | null, streamer: string, style: TitleStyle, kind: Kind = 'gaming', images: string[] = [], taken: string[] = []): Promise<(TitleOut & { style: TitleStyle }) | null> {
+  if (fewWords(said) && !images.length) return null;
+  const transcript = fewWords(said) ? `${SILENT}${said ? ` Words heard: ${said}` : ''}` : said!;
   stopWhisper(); // Whisper and the LLM don't both fit in 12 GB VRAM; Whisper restarts on the next render
   try {
     const model = loadSettings().titles?.model ?? 'gemma4:12b';
+    if (fewWords(said)) streamer = 'an unnamed creator'; // the account name is not a person on screen (bloxclips: "bloxclips has ZERO brain cells")
     let out = await generateTitle(transcript, streamer, model, style, kind, images, taken);
     // cleanTitle cuts an over-long title with "…" (the emoji is lost): ask again like a repeat
     const badHook = (o: TitleOut) => kind === 'music' && !hookFromNames(o.hook, transcript, o.scene);
@@ -149,7 +155,7 @@ export async function titleClip(db: Db, { clipId, keepHook = false, quiet = fals
   const kind = kindFor(cfg);
   const song = kind === 'music';
   const dur = clip.durationSec ?? 20;
-  const images = song && existsSync(clip.filePath) ? await frames(clip.filePath, dur, 360, [0.2, 0.5, 0.8].map((f) => dur * f)).catch(() => []) : [];
+  const images = (song || fewWords(clip.transcript)) && existsSync(clip.filePath) ? await frames(clip.filePath, dur, 360, [0.2, 0.5, 0.8].map((f) => dur * f)).catch(() => []) : [];
   const t = await makeTitle(song ? songContext(source.url, cfg, clip.transcript ?? '') : clip.transcript, cfg.name, pickStyle(styleStats(db)), kind, images, takenTitles(db, source.streamerId, clipId));
   if (t) db.update(clips).set({ title: t.title, ...(keepHook && clip.hook ? {} : { hook: t.hook }), titleStyle: t.style }).where(eq(clips.id, clipId)).run();
   if (notify) enqueue(db, 'review.notify', { clipId });
