@@ -15,7 +15,7 @@ import { apiRoute } from './api.ts';
 import { remoteRoute } from './remote.ts';
 import { saveSetting } from './settings.ts';
 import { CSS, esc } from './style.ts';
-import { bestScores, decide, getClip, rating, pendingClips, type ReviewRow, setOff, setPaused, status, swapLook, type Toggle } from './review.ts';
+import { bestScores, decide, getClip, type SkipReason, rating, pendingClips, type ReviewRow, setOff, setPaused, status, swapLook, type Toggle } from './review.ts';
 import type { Look } from '../modules/editor/look.ts';
 import { isPractice, setPractice } from '../modules/practice/practice.ts';
 import { enqueue } from '../queue/queue.ts';
@@ -141,8 +141,8 @@ function route(db: Db, req: IncomingMessage, res: ServerResponse) {
   if (pa) return res.writeHead(decideProposal(pa[1], pa[2] === 'approve') ? 204 : 409).end();
   const po = /^\/proposals\/([a-z0-9-]{1,40})\/(on|off)$/.exec(url.pathname);
   if (po) return res.writeHead(switchProposal(po[1], po[2] === 'off') ? 204 : 409).end();
-  const act = /^\/clip\/(\d+)\/(approve|reject)$/.exec(url.pathname);
-  if (act) return res.writeHead(decide(db, Number(act[1]), act[2] === 'approve') ? 204 : 409).end();
+  const act = /^\/clip\/(\d+)\/(approve|reject)(?:\/(nothing|layout|captions|start|length|rules))?$/.exec(url.pathname);
+  if (act) return res.writeHead(decide(db, Number(act[1]), act[2] === 'approve', act[3] as SkipReason | undefined) ? 204 : 409).end();
   const lk = /^\/clip\/(\d+)\/look\/(zoom|whole)$/.exec(url.pathname);
   if (lk) return res.writeHead(swapLook(db, Number(lk[1]), lk[2] as Look) ? 204 : 409).end();
   // Discover tab: scan CR and join run as jobs (Chrome clicks take minutes); the page polls /api/discover.

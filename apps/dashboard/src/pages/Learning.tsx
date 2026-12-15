@@ -1,5 +1,6 @@
 import { type Learning as L, type LearningKind, useLearning } from '../api.ts';
 import { Icon, Page, Skeleton } from '../ui.tsx';
+import { SKIPS } from './Review.tsx';
 
 const SIGNAL: Record<string, string> = { laughMax: 'Laughing', cheerMax: 'Cheering', speech: 'What is said', visual: 'What you see' };
 const ago = (at: string | null) => {
@@ -99,6 +100,13 @@ export function Learning() {
           <Now d={data} />
           <div className="grid grid-cols-1 2xl:grid-cols-3 gap-4 content-start">{data.kinds.map((k) => <Kind key={k.kind} k={k} />)}</div>
           <Weights w={data.weights} />
+          {data.skips.length ? (
+            <section className="card flex flex-col gap-3">
+              <h2 className="text-[17px] font-semibold m-0">Why you skipped clips</h2>
+              <span className="text-sm text-m">From the reason you tap after Skip. This shows what to fix per streamer.</span>
+              {data.skips.slice(0, 12).map((s) => <div key={s.streamer + s.reason} className="flex items-center gap-3 text-[15px]"><span className="flex-1 min-w-0 truncate">{s.streamer} · {SKIPS[s.reason] ?? s.reason}</span><span className="num text-m">{s.n}×</span></div>)}
+            </section>
+          ) : null}
         </div>
       </div>
     </Page>

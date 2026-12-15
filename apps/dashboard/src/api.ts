@@ -55,6 +55,7 @@ export type LearningKind = { kind: 'gaming' | 'talk' | 'music'; label: string; t
 export type Learning = {
   now: { what: string; kind?: string; step: string; done: number; total: number; at: string } | null; queued: string[]; running: string[];
   kinds: LearningKind[]; weights: { n: number; need: number; label: string | null; at: string | null; weights: Record<string, number> }; studies: { name: string; done: number; total: number }[];
+  skips: { streamer: string; reason: string; n: number }[];
 };
 export const useLearning = () => useQuery({ queryKey: ['learning'], queryFn: () => get<Learning>('/api/learning'), ...live });
 export const useProposals = () => useQuery({ queryKey: ['proposals'], queryFn: () => get<Proposal[]>('/api/proposals'), ...live });

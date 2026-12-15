@@ -1,6 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useState } from 'react';
+
+/** Skip reasons, same keys as SKIP_REASONS in apps/core/src/review/review.ts. */
+export const SKIPS: Record<string, string> = { nothing: 'Nothing happens', layout: 'Bad layout', captions: 'Captions in the way', start: 'Slow start', length: 'Too long', rules: 'Breaks campaign rules' };
 import { ago, PLATFORM, post, useReview, type ReviewClip } from '../api.ts';
 import { Empty, Icon, Page, Skeleton, useToast } from '../ui.tsx';
 
@@ -25,7 +28,7 @@ function Checks({ c }: { c: ReviewClip }) {
 export function Review({ focus }: { focus?: number }) {
   const { data, isLoading, error } = useReview();
   const qc = useQueryClient(), toast = useToast();
-  const [busy, setBusy] = useState(false), [gone, setGone] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false), [gone, setGone] = useState<number[]>([]), [ask, setAsk] = useState(false);
   const [only, setOnly] = useState<string | null>(null);
   // Later and tapping Up next only reorder this page; the clip stays pending_review and a reload shows the normal order
   const [later, setLater] = useState<number[]>([]), [first, setFirst] = useState<number | null>(null);
@@ -51,17 +54,19 @@ export function Review({ focus }: { focus?: number }) {
     qc.invalidateQueries({ queryKey: ['review'] });
   };
 
-  const decide = useCallback(async (keep: boolean) => {
+  const decide = useCallback(async (keep: boolean, reason?: string) => {
     if (!c || busy || c.swapping) return; // a swap still writes the file: keep would post the old one
-    setBusy(true);
+    setBusy(true); setAsk(false);
     try {
-      await post(`/clip/${c.id}/${keep ? 'approve' : 'reject'}`);
+      await post(`/clip/${c.id}/${keep ? 'approve' : 'reject'}${reason ? `/${reason}` : ''}`);
       setGone((g) => [...g, c.id]);
       toast({ text: keep ? `Kept ${c.streamer} clip. It goes out next.` : `Skipped ${c.streamer} clip`, tone: keep ? 'up' : 'down' });
       qc.invalidateQueries({ queryKey: ['overview'] });
     } catch { toast({ text: 'That did not work. Try again.', tone: 'down' }); }
     finally { setBusy(false); }
   }, [c, busy, qc, toast]);
+
+  useEffect(() => setAsk(false), [c?.id]); // the reason picker belongs to one clip
 
   const defer = useCallback(() => {
     if (!c || list.length < 2) return;
@@ -73,12 +78,15 @@ export function Review({ focus }: { focus?: number }) {
     const f = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'k' || e.key === 'K') decide(true);
-      if (e.key === 's' || e.key === 'S') decide(false);
+      if (e.key === 's' || e.key === 'S') setAsk(true);
+      if (e.key === 'Escape') setAsk(false);
+      const r = Object.keys(SKIPS)[Number(e.key) - 1];
+      if (ask && r) decide(false, r);
       if (e.key === 'l' || e.key === 'L') defer();
     };
     addEventListener('keydown', f);
     return () => removeEventListener('keydown', f);
-  }, [decide, defer]);
+  }, [decide, defer, ask]);
 
   if (error) return <Page title="Review"><div className="card"><Empty icon="alert" title="Can't load clips" text="The worker on the PC seems to be off." /></div></Page>;
   if (isLoading) return <Page title="Review"><div className="flex gap-6"><Skeleton className="w-[396px] h-[704px] max-h-[70vh]" /><Skeleton className="flex-1 h-96" /></div></Page>;
@@ -141,9 +149,21 @@ export function Review({ focus }: { focus?: number }) {
             </section>
           ) : null}
           <div className="grid grid-cols-[1fr_auto_1fr] gap-3 mt-auto fixed bottom-20 inset-x-0 z-30 px-4 py-3 bg-bg/95 backdrop-blur border-t-1 border-line md:static md:p-0 md:bg-transparent md:backdrop-blur-none md:border-0">
-            <button className="btn big" disabled={busy || c.swapping} onClick={() => decide(false)}><Icon name="x" />Skip <span className="kbd hidden md:inline">S</span></button>
-            <button className="btn big" disabled={busy || list.length < 2} onClick={defer} aria-label="Later: review this clip at the end"><Icon name="clock" /><span className="hidden md:inline">Later</span> <span className="kbd hidden md:inline">L</span></button>
-            <button className="btn btn-1 big" disabled={busy || c.swapping} onClick={() => decide(true)}><Icon name="check" />Keep and post <span className="kbd hidden md:inline">K</span></button>
+            {/* Skip asks why in one tap: the reason teaches Snip whether the moment or the edit was wrong. */}
+            {ask ? (
+              <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .15 }} className="col-span-3 flex flex-col gap-2" role="group" aria-label="Why skip?">
+                <span className="kicker">Why skip? One tap</span>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {Object.entries(SKIPS).map(([k, label], i) => <button key={k} className="lk !h-12 text-[14px]" disabled={busy} onClick={() => decide(false, k)}>{label} <span className="kbd hidden md:inline">{i + 1}</span></button>)}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button className="btn" disabled={busy} onClick={() => decide(false)}>Skip, no reason</button>
+                  <button className="btn" onClick={() => setAsk(false)}>Cancel</button>
+                </div>
+              </motion.div>
+            ) : <button className="btn big" disabled={busy || c.swapping} onClick={() => setAsk(true)}><Icon name="x" />Skip <span className="kbd hidden md:inline">S</span></button>}
+            {ask ? null : <><button className="btn big" disabled={busy || list.length < 2} onClick={defer} aria-label="Later: review this clip at the end"><Icon name="clock" /><span className="hidden md:inline">Later</span> <span className="kbd hidden md:inline">L</span></button>
+            <button className="btn btn-1 big" disabled={busy || c.swapping} onClick={() => decide(true)}><Icon name="check" />Keep and post <span className="kbd hidden md:inline">K</span></button></>}
           </div>
         </div>
       </div>

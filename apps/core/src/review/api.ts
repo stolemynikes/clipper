@@ -32,6 +32,11 @@ const allPosts = (db: Db) => db.$client.prepare(`
   from posts p join clips c on c.id = p.clip_id join moments m on m.id = c.moment_id join sources so on so.id = m.source_id
   join streamers s on s.id = so.streamer_id order by p.posted_at desc`).all() as Post[];
 
+/** Owner's skip reasons per streamer, most first: what goes wrong where. */
+const skipReasons = (db: Db) => db.$client.prepare(`select s.name streamer, json_extract(c.compliance, '$.skipReason') reason, count(*) n
+  from clips c join moments m on m.id = c.moment_id join sources so on so.id = m.source_id join streamers s on s.id = so.streamer_id
+  where c.status = 'rejected' and json_extract(c.compliance, '$.skipReason') is not null group by 1, 2 order by n desc`).all() as { streamer: string; reason: string; n: number }[];
+
 /** What Snip is training on right now and what it has learned so far, for the Learning page. */
 function learning(db: Db) {
   const jobs = db.$client.prepare("select type, status from jobs where type in ('study.weekly','campaign.study') and status in ('queued','running')").all() as { type: string; status: string }[];
@@ -43,7 +48,7 @@ function learning(db: Db) {
   const w = readLearned();
   const studies = allStreamers().filter((s) => s.campaign).flatMap((s) => { const p = readProgress(s.name); return p && !p.finished && !p.error && p.total > 0 ? [{ name: s.name, done: p.done, total: p.total }] : []; });
   return { now: readNow(), queued: jobs.filter((j) => j.status === 'queued').map((j) => j.type), running: jobs.filter((j) => j.status === 'running').map((j) => j.type),
-    kinds, weights: { n: w?.n ?? 0, need: MIN_N, label: w?.label ?? null, at: w?.at ?? null, weights: w?.weights ?? {} }, studies };
+    kinds, weights: { n: w?.n ?? 0, need: MIN_N, label: w?.label ?? null, at: w?.at ?? null, weights: w?.weights ?? {} }, studies, skips: skipReasons(db) };
 }
 
 /** Days left including the end date itself (campaignOpen treats endsAt as valid through that day). */

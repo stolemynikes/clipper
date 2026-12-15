@@ -53,9 +53,14 @@ export function status(db: Db) {
 }
 
 /** Approve (copy to data/approved) or reject. False if the clip is unknown or already handled. */
-export function decide(db: Db, id: number, approved: boolean): boolean {
+/** Why the owner skipped a clip (one tap in Review); kept on the clip so the learner can tell bad moments from bad edits. */
+export const SKIP_REASONS = { nothing: 'Nothing happens', layout: 'Bad layout', captions: 'Captions in the way', start: 'Slow start', length: 'Too long', rules: 'Breaks campaign rules' } as const;
+export type SkipReason = keyof typeof SKIP_REASONS;
+
+export function decide(db: Db, id: number, approved: boolean, reason?: SkipReason): boolean {
   const clip = getClip(db, id);
   if (!clip || clip.status !== 'pending_review') return false;
+  if (!approved && reason) db.update(clips).set({ compliance: { ...(clip.compliance as object), skipReason: reason } as any }).where(eq(clips.id, id)).run();
   if (approved) {
     const dir = join(paths.dataDir, 'approved');
     mkdirSync(dir, { recursive: true });
