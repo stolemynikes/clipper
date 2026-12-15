@@ -26,6 +26,7 @@ const SIGNUP: Record<AccountPlatform, string> = { tiktok: 'https://www.tiktok.co
 export const KIT: Partial<Record<string, { name: string; handle: string; bio: string; avatar: string }>> = {
   streamers: { name: 'STASH ✦', handle: 'stashclipsdaily', bio: 'The best stream moments, every day ✦', avatar: '/setup/kit/stash-avatar.png' },
   music: { name: 'ENCORE ✦', handle: 'encoreclipsstash', bio: 'Live music moments worth replaying ✦', avatar: '/setup/kit/encore-avatar.png' },
+  product: { name: 'Sandbox Builds', handle: 'sandboxbuildsdaily', bio: 'The Best AI Tool for Roblox Devs: forgegui.com. Roblox games built with AI prompts, every day.', avatar: '/setup/kit/sandbox-avatar.png' }, // bio line required by the ForgeGUI brief
 };
 export const LABEL: Record<AccountPlatform, string> = { youtube: 'YouTube Shorts', tiktok: 'TikTok', instagram: 'Instagram Reels', x: 'X' };
 const port = () => Number(process.env.REVIEW_PORT || 8787);
@@ -201,7 +202,7 @@ export async function setupRoute(db: Db, req: IncomingMessage, res: ServerRespon
     return true;
   }
 
-  const art = /^\/setup\/kit\/((?:encore|stash)-(?:avatar|banner)\.png)$/.exec(p);
+  const art = /^\/setup\/kit\/((?:encore|stash|sandbox)-(?:avatar|banner)\.png)$/.exec(p);
   if (req.method === 'GET' && art) {
     res.writeHead(200, { 'content-type': 'image/png', 'content-disposition': `attachment; filename="${art[1]}"` }).end(readFileSync(join(paths.dataDir, 'branding', 'ink', art[1])));
     return true;
