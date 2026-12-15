@@ -28,7 +28,7 @@ function Checks({ c }: { c: ReviewClip }) {
 export function Review({ focus }: { focus?: number }) {
   const { data, isLoading, error } = useReview();
   const qc = useQueryClient(), toast = useToast();
-  const [busy, setBusy] = useState(false), [gone, setGone] = useState<number[]>([]), [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false), [gone, setGone] = useState<number[]>([]), [skipped, setSkipped] = useState<number | null>(null); // last skipped clip, waiting for an optional reason
   const [only, setOnly] = useState<string | null>(null);
   // Later and tapping Up next only reorder this page; the clip stays pending_review and a reload shows the normal order
   const [later, setLater] = useState<number[]>([]), [first, setFirst] = useState<number | null>(null);
@@ -54,11 +54,12 @@ export function Review({ focus }: { focus?: number }) {
     qc.invalidateQueries({ queryKey: ['review'] });
   };
 
-  const decide = useCallback(async (keep: boolean, reason?: string) => {
+  const decide = useCallback(async (keep: boolean) => {
     if (!c || busy || c.swapping) return; // a swap still writes the file: keep would post the old one
-    setBusy(true); setAsk(false);
+    setBusy(true);
     try {
-      await post(`/clip/${c.id}/${keep ? 'approve' : 'reject'}${reason ? `/${reason}` : ''}`);
+      await post(`/clip/${c.id}/${keep ? 'approve' : 'reject'}`);
+      setSkipped(keep ? null : c.id);
       setGone((g) => [...g, c.id]);
       toast({ text: keep ? `Kept ${c.streamer} clip. It goes out next.` : `Skipped ${c.streamer} clip`, tone: keep ? 'up' : 'down' });
       qc.invalidateQueries({ queryKey: ['overview'] });
@@ -66,7 +67,12 @@ export function Review({ focus }: { focus?: number }) {
     finally { setBusy(false); }
   }, [c, busy, qc, toast]);
 
-  useEffect(() => setAsk(false), [c?.id]); // the reason picker belongs to one clip
+  const because = useCallback(async (reason: string) => {
+    if (!skipped) return;
+    setSkipped(null);
+    try { await post(`/clip/${skipped}/reason/${reason}`); toast({ text: `Noted: ${SKIPS[reason].toLowerCase()}`, tone: 'info' }); }
+    catch { toast({ text: 'Could not save the reason.', tone: 'down' }); }
+  }, [skipped, toast]);
 
   const defer = useCallback(() => {
     if (!c || list.length < 2) return;
@@ -78,15 +84,15 @@ export function Review({ focus }: { focus?: number }) {
     const f = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'k' || e.key === 'K') decide(true);
-      if (e.key === 's' || e.key === 'S') setAsk(true);
-      if (e.key === 'Escape') setAsk(false);
+      if (e.key === 's' || e.key === 'S') decide(false);
+      if (e.key === 'Escape') setSkipped(null);
       const r = Object.keys(SKIPS)[Number(e.key) - 1];
-      if (ask && r) decide(false, r);
+      if (skipped && r) because(r);
       if (e.key === 'l' || e.key === 'L') defer();
     };
     addEventListener('keydown', f);
     return () => removeEventListener('keydown', f);
-  }, [decide, defer, ask]);
+  }, [decide, defer, skipped, because]);
 
   if (error) return <Page title="Review"><div className="card"><Empty icon="alert" title="Can't load clips" text="The worker on the PC seems to be off." /></div></Page>;
   if (isLoading) return <Page title="Review"><div className="flex gap-6"><Skeleton className="w-[396px] h-[704px] max-h-[70vh]" /><Skeleton className="flex-1 h-96" /></div></Page>;
@@ -149,18 +155,17 @@ export function Review({ focus }: { focus?: number }) {
             </section>
           ) : null}
           <div className="grid grid-cols-[1fr_auto_1fr] gap-3 mt-auto fixed bottom-20 inset-x-0 z-30 px-4 py-3 bg-bg/95 backdrop-blur border-t-1 border-line md:static md:p-0 md:bg-transparent md:backdrop-blur-none md:border-0">
-            {/* Skip asks why in one tap: the reason teaches Snip whether the moment or the edit was wrong. */}
-            {ask ? (
-              <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .15 }} className="col-span-3 flex flex-col gap-2" role="group" aria-label="Why skip?">
-                <div className="flex items-center justify-between"><span className="kicker">Why skip?</span><button className="text-sm text-m bg-transparent border-0 p-0 min-h-11 cursor-pointer hover:text-t" onClick={() => setAsk(false)}>Cancel</button></div>
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(SKIPS).map(([k, label], i) => <button key={k} className="h-10 px-3.5 rounded-full border border-line bg-s text-[14px] font-medium text-t cursor-pointer hover:border-a active:scale-[.97] transition disabled:opacity-50" disabled={busy} onClick={() => decide(false, k)}>{label}<span className="kbd hidden md:inline ml-1.5">{i + 1}</span></button>)}
-                  <button className="h-10 px-3.5 rounded-full border border-line bg-transparent text-[14px] text-m cursor-pointer hover:text-t transition disabled:opacity-50" disabled={busy} onClick={() => decide(false)}>No reason</button>
-                </div>
+            {/* After a skip, the next clip plays at once; why (optional, one tap) is asked for the clip just skipped. */}
+            {skipped ? (
+              <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .15 }} className="col-span-3 flex flex-wrap items-center gap-2" role="group" aria-label="Why was the last clip skipped?">
+                <span className="kicker mr-1">Skipped. Why?</span>
+                {Object.entries(SKIPS).map(([k, label], i) => <button key={k} className="h-9 px-3 rounded-full border border-line bg-s text-[13px] font-medium text-t cursor-pointer hover:border-a active:scale-[.97] transition" onClick={() => because(k)}>{label}<span className="kbd hidden md:inline ml-1.5">{i + 1}</span></button>)}
+                <button className="h-9 w-9 rounded-full border-0 bg-transparent text-m cursor-pointer hover:text-t flex items-center justify-center" aria-label="No reason" onClick={() => setSkipped(null)}><Icon name="x" size={16} /></button>
               </motion.div>
-            ) : <button className="btn big" disabled={busy || c.swapping} onClick={() => setAsk(true)}><Icon name="x" />Skip <span className="kbd hidden md:inline">S</span></button>}
-            {ask ? null : <><button className="btn big" disabled={busy || list.length < 2} onClick={defer} aria-label="Later: review this clip at the end"><Icon name="clock" /><span className="hidden md:inline">Later</span> <span className="kbd hidden md:inline">L</span></button>
-            <button className="btn btn-1 big" disabled={busy || c.swapping} onClick={() => decide(true)}><Icon name="check" />Keep and post <span className="kbd hidden md:inline">K</span></button></>}
+            ) : null}
+            <button className="btn big" disabled={busy || c.swapping} onClick={() => decide(false)}><Icon name="x" />Skip <span className="kbd hidden md:inline">S</span></button>
+            <button className="btn big" disabled={busy || list.length < 2} onClick={defer} aria-label="Later: review this clip at the end"><Icon name="clock" /><span className="hidden md:inline">Later</span> <span className="kbd hidden md:inline">L</span></button>
+            <button className="btn btn-1 big" disabled={busy || c.swapping} onClick={() => decide(true)}><Icon name="check" />Keep and post <span className="kbd hidden md:inline">K</span></button>
           </div>
         </div>
       </div>

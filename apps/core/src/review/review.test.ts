@@ -48,19 +48,21 @@ test('alertSeen: same error within 10 minutes alerts once', async () => {
   assert.equal(alertSeen('t|x', 11 * 60_000), false);
 });
 
-test('decide: a skip keeps its reason on the clip, a keep does not', async () => {
+test('skipReason: only a skipped clip takes a reason', async () => {
   const { openDb } = await import('../db/client.ts');
   const { streamers, sources, moments, clips } = await import('../db/schema.ts');
-  const { decide } = await import('./review.ts');
+  const { decide, skipReason } = await import('./review.ts');
   const { eq } = await import('drizzle-orm');
   const db = openDb(':memory:');
   const s = db.insert(streamers).values({ name: 'x', platform: 'twitch', channelId: '1', config: {} as any }).returning().get();
   const so = db.insert(sources).values({ url: 'u', streamerId: s.id }).returning().get();
   const m = db.insert(moments).values({ sourceId: so.id, startSec: 0, endSec: 30, score: 1 }).returning().get();
   const c = db.insert(clips).values({ momentId: m.id, filePath: 'f.mp4', status: 'pending_review', compliance: { ok: true } as any }).returning().get();
-  assert.equal(decide(db, c.id, false, 'nothing'), true);
+  assert.equal(skipReason(db, c.id, 'nothing'), false); // not skipped yet
+  assert.equal(decide(db, c.id, false), true);
+  assert.equal(skipReason(db, c.id, 'nothing'), true);
   const after = db.select().from(clips).where(eq(clips.id, c.id)).get()!;
   assert.equal(after.status, 'rejected');
   assert.deepEqual(after.compliance, { ok: true, skipReason: 'nothing' });
-  assert.equal(decide(db, c.id, false, 'layout'), false); // already handled
+  assert.equal(decide(db, c.id, false), false); // already handled
 });

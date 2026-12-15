@@ -57,10 +57,17 @@ export function status(db: Db) {
 export const SKIP_REASONS = { nothing: 'Nothing happens', layout: 'Bad layout', captions: 'Captions in the way', start: 'Slow start', length: 'Too long', rules: 'Breaks campaign rules' } as const;
 export type SkipReason = keyof typeof SKIP_REASONS;
 
-export function decide(db: Db, id: number, approved: boolean, reason?: SkipReason): boolean {
+/** Reason for a clip already skipped (asked after the skip, so the owner keeps watching). False if it was not skipped. */
+export function skipReason(db: Db, id: number, reason: SkipReason): boolean {
+  const clip = getClip(db, id);
+  if (!clip || clip.status !== 'rejected') return false;
+  db.update(clips).set({ compliance: { ...(clip.compliance as object), skipReason: reason } as any }).where(eq(clips.id, id)).run();
+  return true;
+}
+
+export function decide(db: Db, id: number, approved: boolean): boolean {
   const clip = getClip(db, id);
   if (!clip || clip.status !== 'pending_review') return false;
-  if (!approved && reason) db.update(clips).set({ compliance: { ...(clip.compliance as object), skipReason: reason } as any }).where(eq(clips.id, id)).run();
   if (approved) {
     const dir = join(paths.dataDir, 'approved');
     mkdirSync(dir, { recursive: true });
