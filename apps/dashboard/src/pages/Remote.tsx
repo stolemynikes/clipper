@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { post } from '../api.ts';
 import { Empty, Icon, Page, useToast } from '../ui.tsx';
 
-type Tab = { id: string; title: string; url: string };
-const H = { 'x-clipper': '1' }; // the server refuses /api/remote without it, GETs too
+type Tab = { id: string; title: string; url: string; captcha: boolean };
+const H = { 'x-clipper': '1' };
+const SITES: Record<string, string> = { 'contentrewards.com': 'Content Rewards', 'tiktok.com': 'TikTok', 'instagram.com': 'Instagram', 'x.com': 'X', 'youtube.com': 'YouTube', 'studio.youtube.com': 'YouTube Studio' };
+const site = (u: string) => { try { const h = new URL(u).hostname.replace(/^www\./, ''); return SITES[h] ?? h; } catch { return u; } }; // the server refuses /api/remote without it, GETs too
 
 /** Needs you: the CR Chrome tab live on the phone. Tap the picture to click, type below; the bot never does captchas or logins itself. */
 export function Remote() {
@@ -12,7 +14,7 @@ export function Remote() {
   const toast = useToast(), busy = useRef(false), drag = useRef<{ t0: number; path: number[][] } | null>(null);
 
   useEffect(() => {
-    const load = () => fetch('/api/remote/tabs', { headers: H }).then((r) => r.json()).then((t: Tab[]) => { setTabs(t); setId((cur) => t.some((x) => x.id === cur) ? cur : t[0]?.id ?? ''); }).catch(() => setTabs([]));
+    const load = () => fetch('/api/remote/tabs', { headers: H }).then((r) => r.json()).then((t: Tab[]) => { setTabs(t); setId((cur) => t.find((x) => x.captcha && x.id !== cur && !t.find((y) => y.id === cur)?.captcha)?.id ?? (t.some((x) => x.id === cur) ? cur : t[0]?.id ?? '')); }).catch(() => setTabs([]));
     load(); const t = setInterval(load, 5000); return () => clearInterval(t);
   }, []);
 
@@ -47,8 +49,17 @@ export function Remote() {
   if (tabs === null) return <Page title="Needs you"><div className="card flex flex-1"><Empty icon="clock" title="Looking for the browser…" text="" /></div></Page>;
   if (!tabs.length) return <Page title="Needs you"><div className="card flex flex-1"><Empty icon="check" title="Nothing needs you" text="The campaign browser is closed. When the bot gets stuck on a captcha or login, you get a push and the page shows up here." /></div></Page>;
   return (
-    <Page title="Needs you" right={tabs.length > 1 ? <select className="btn" aria-label="Browser tab" value={id} onChange={(e) => setId(e.target.value)}>{tabs.map((t) => <option key={t.id} value={t.id}>{t.title || t.url}</option>)}</select> : null}>
+    <Page title="Needs you">
       <div className="flex flex-col gap-3 min-h-0 flex-1">
+        {/* One row per open Snip browser; the one with a captcha first, marked, so the owner sees at once where to act. */}
+        <div className="flex flex-col gap-2" role="group" aria-label="Browser windows">
+          {[...tabs].sort((a, b) => Number(b.captcha) - Number(a.captcha)).map((t) => (
+            <button key={t.id} className="lk !h-auto min-h-14 !justify-start px-4 py-2 text-left" aria-pressed={t.id === id} onClick={() => setId(t.id)}>
+              <span className="dot shrink-0" style={{ background: t.captcha ? 'var(--color-down)' : 'var(--color-f)' }} />
+              <span className="flex-1 min-w-0"><span className="block">{site(t.url)}</span><span className="block text-xs text-m truncate font-normal">{t.title}</span></span>
+              {t.captcha ? <span className="shrink-0 rounded-[8px] px-2 py-1 text-xs font-semibold bg-[#DC2626] text-white">Captcha: solve this</span> : t.id === id ? <span className="shrink-0 text-xs text-m">Showing</span> : null}
+            </button>))}
+        </div>
         <label className="flex items-center gap-2 text-sm min-h-11"><input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} className="w-5 h-5" />Show the whole page (a captcha is zoomed in by itself)</label>
         <p className="text-m text-sm">Tap the picture to click, drag on it to slide. Type below to send text. Solve the captcha or log in yourself; Snip goes on after.</p>
         {/* Zoomed in: Move pans the picture with one finger, Click sends taps and drags to the page. */}
@@ -57,7 +68,7 @@ export function Remote() {
           {zoom > 1 ? <div className="segs" role="group" aria-label="Finger">{[false, true].map((m) => <button key={String(m)} className="seg min-h-11" aria-pressed={panning === m} onClick={() => setPanning(m)}>{m ? 'Move picture' : 'Click page'}</button>)}</div> : null}
         </div>
         <div className="card !p-0 overflow-auto max-h-[70vh] bg-black">
-          {img ? <img src={img} alt="Live view of the browser tab" style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} onPointerDown={panning ? undefined : down} onPointerMove={panning ? undefined : move} onPointerUp={panning ? undefined : up} onPointerCancel={() => { drag.current = null; }} className={`block h-auto select-none ${panning ? 'touch-auto cursor-grab' : 'touch-none cursor-pointer'}`} draggable={false} /> : <span className="block p-6 text-m">Loading…</span>}
+          {img ? <img src={img} alt="Live view of the browser tab" style={{ width: `${zoom * 100}%`, maxWidth: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }} onContextMenu={(e) => e.preventDefault()} onPointerDown={panning ? undefined : down} onPointerMove={panning ? undefined : move} onPointerUp={panning ? undefined : up} onPointerCancel={() => { drag.current = null; }} className={`block h-auto select-none ${panning ? 'touch-auto cursor-grab' : 'touch-none cursor-pointer'}`} draggable={false} /> : <span className="block p-6 text-m">Loading…</span>}
         </div>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text) send({ type: 'text', text }).then(() => setText('')); }}>
           <input className="flex-1 min-w-0 rounded-[12px] bg-s border border-line px-4 min-h-12" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type into the page" aria-label="Text to type" autoComplete="off" />

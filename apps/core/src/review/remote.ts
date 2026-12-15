@@ -94,7 +94,8 @@ export async function remoteRoute(req: IncomingMessage, res: ServerResponse, url
     return res.writeHead(204).end(), true;
   }
   if (req.method === 'GET' && url.pathname === '/api/remote/tabs') {
-    const list = (await tabs()).map(({ id, title, url }) => ({ id, title, url }));
+    const list = await Promise.all((await tabs()).map(async ({ id, title, url }) => ({ id, title, url,
+      captcha: !!(await cdp(id, [['Runtime.evaluate', { expression: CAPTCHA, returnByValue: true }]]).catch(() => null))?.result?.value })));
     return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(list)), true;
   }
   const m = /^\/api\/remote\/([A-F0-9]{16,64})\/(shot|input)$/i.exec(url.pathname);
