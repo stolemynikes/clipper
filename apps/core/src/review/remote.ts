@@ -95,20 +95,27 @@ export function inputCalls(e: any, w: number, h: number): [string, object][] {
   throw new Error('unknown input');
 }
 
-// The biggest visible captcha frame or box in the viewport (same test as workers/needs_you.py), padded; null when none.
+// The page's viewport and scroll, plus the biggest visible captcha frame or box in it (same test as workers/needs_you.py), padded (c: null when none).
 const CAPTCHA = `(() => {
   const ok = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width >= 150 && r.height >= 120 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.1; };
   const els = [...document.querySelectorAll('iframe')].filter((f) => /captcha|challenges\\.cloudflare|arkoselabs|funcaptcha/i.test(f.src))
     .concat([...document.querySelectorAll('[id*="captcha" i], [class*="captcha" i]')]).filter(ok);
-  if (!els.length) return null;
+  const v = { w: innerWidth, h: innerHeight, sx: scrollX, sy: scrollY, c: null };
+  if (!els.length) return v;
   const r = els.map((e) => e.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height)[0], p = 40;
   const x = Math.max(0, r.left - p), y = Math.max(0, r.top - p);
-  return [x, y, Math.min(innerWidth, r.right + p) - x, Math.min(innerHeight, r.bottom + p) - y, scrollX, scrollY];
+  return { ...v, c: [x, y, Math.min(innerWidth, r.right + p) - x, Math.min(innerHeight, r.bottom + p) - y] };
 })()`;
 
-const size = async (id: string) => {
-  const v = (await cdp(id, [['Page.getLayoutMetrics']])).cssVisualViewport;
-  return { w: v.clientWidth as number, h: v.clientHeight as number };
+type Look = { w: number; h: number; sx: number; sy: number; c: number[] | null; at: number };
+const looks = new Map<string, Look>();
+/** Viewport, scroll and captcha box of a tab, measured at most every 700 ms: every frame and finger move needs them. */
+const look = async (id: string): Promise<Look> => {
+  const l = looks.get(id);
+  if (l && Date.now() - l.at < 700) return l;
+  const v = { ...(await cdp(id, [['Runtime.evaluate', { expression: CAPTCHA, returnByValue: true }]])).result.value, at: Date.now() };
+  looks.set(id, v);
+  return v;
 };
 
 /** /api/remote/* routes. Every one needs the x-clipper header, GETs too, so no other site can embed or drive the tab. */
@@ -123,7 +130,7 @@ export async function remoteRoute(req: IncomingMessage, res: ServerResponse, url
   }
   if (req.method === 'GET' && url.pathname === '/api/remote/tabs') {
     const list = await Promise.all((await tabs()).map(async ({ id, title, url }) => ({ id, title, url,
-      captcha: !!(await cdp(id, [['Runtime.evaluate', { expression: CAPTCHA, returnByValue: true }]]).catch(() => null))?.result?.value })));
+      captcha: !!(await look(id).catch(() => null))?.c })));
     return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(list)), true;
   }
   const m = /^\/api\/remote\/([A-F0-9]{16,64})\/(shot|input)$/i.exec(url.pathname);
@@ -131,14 +138,16 @@ export async function remoteRoute(req: IncomingMessage, res: ServerResponse, url
   try {
     if (req.method === 'GET' && m[2] === 'shot') {
       // A captcha fills the phone screen instead of being a speck in a 2560-wide page; ?full=1 shows the whole tab.
-      const c = url.searchParams.has('full') ? null : (await cdp(m[1], [['Runtime.evaluate', { expression: CAPTCHA, returnByValue: true }]])).result?.value as number[] | null;
-      const { data } = await cdp(m[1], [['Page.captureScreenshot', { format: 'jpeg', quality: 55, ...(c && { clip: { x: c[0] + c[4], y: c[1] + c[5], width: c[2], height: c[3], scale: 1 } }) }]]);
-      const view = c ? c.slice(0, 4).map(Math.round).join(',') : '';
+      // The whole tab is scaled to phone size (a 2560-wide frame is slow over 5G); optimizeForSpeed trades a little quality for time.
+      const l = await look(m[1]), c = url.searchParams.has('full') ? null : l.c;
+      const [x, y, w, h] = c ?? [0, 0, l.w, l.h];
+      const { data } = await cdp(m[1], [['Page.captureScreenshot', { format: 'jpeg', quality: 50, optimizeForSpeed: true, clip: { x: x + l.sx, y: y + l.sy, width: w, height: h, scale: Math.min(1, 1200 / w) } }]]);
+      const view = c ? c.map(Math.round).join(',') : '';
       return res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-view': view }).end(Buffer.from(data, 'base64')), true;
     }
     if (req.method === 'POST' && m[2] === 'input') {
-      const { w, h } = await size(m[1]);
-      await cdp(m[1], [['Page.bringToFront'], ...inputCalls(await body(req), w, h)]);
+      const { w, h } = await look(m[1]), e = await body(req);
+      await cdp(m[1], [...(e.type === 'press' || e.type === 'tap' ? [['Page.bringToFront'] as [string]] : []), ...inputCalls(e, w, h)]);
       return res.writeHead(204).end(), true;
     }
   } catch (e) { return fail(e), true; }

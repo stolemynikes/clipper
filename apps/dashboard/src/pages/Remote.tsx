@@ -27,7 +27,7 @@ export function Remote() {
       try { const r = await fetch(`/api/remote/${id}/shot${full ? '?full=1' : ''}`, { headers: H, cache: 'no-store' }); if (r.ok && alive) { const v = r.headers.get('x-view'); view.current = v ? v.split(',').map(Number) : undefined; const u = URL.createObjectURL(await r.blob()); setImg(u); if (url) URL.revokeObjectURL(url); url = u; } }
       catch { /* next tick tries again */ } finally { busy.current = false; }
     };
-    tick(); const t = setInterval(tick, 250); // fast enough to watch the slider follow the finger
+    tick(); const t = setInterval(tick, 80); // back to back (busy guard): as many frames as the link carries
     return () => { alive = false; clearInterval(t); if (url) URL.revokeObjectURL(url); };
   }, [id, full]);
 
@@ -44,17 +44,22 @@ export function Remote() {
     const r = ev.currentTarget.getBoundingClientRect();
     return [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)), Math.round(ev.timeStamp - t0)];
   };
-  const flush = () => { const d = drag.current; if (d?.pending.length) send({ type: 'move', path: d.pending.splice(0) }, d.view); };
+  // Moves never queue up behind a slow phone link: while one batch is on its way, the next collects; it goes when that one lands.
+  const flying = useRef(false);
+  const flush = () => {
+    const d = drag.current; if (!d?.pending.length || flying.current) return;
+    flying.current = true; send({ type: 'move', path: d.pending.splice(0) }, d.view).finally(() => { flying.current = false; });
+  };
   const down = (ev: React.PointerEvent<HTMLImageElement>) => {
     ev.preventDefault(); ev.currentTarget.setPointerCapture(ev.pointerId);
     const [x, y] = at(ev, ev.timeStamp);
-    drag.current = { t0: ev.timeStamp, view: view.current, pending: [], timer: window.setInterval(flush, 60) }; // the picture's crop can change mid-drag: keep the one touched
+    drag.current = { t0: ev.timeStamp, view: view.current, pending: [], timer: window.setInterval(flush, 30) }; // the picture's crop can change mid-drag: keep the one touched
     send({ type: 'press', x, y }, drag.current.view);
   };
   const move = (ev: React.PointerEvent<HTMLImageElement>) => { const d = drag.current; if (d && ev.timeStamp - d.t0 - (d.pending.at(-1)?.[2] ?? 0) >= 16) d.pending.push(at(ev)); };
   const up = (ev: React.PointerEvent<HTMLImageElement>) => {
     const d = drag.current; if (!d) return;
-    clearInterval(d.timer); d.pending.push(at(ev)); flush(); drag.current = null;
+    clearInterval(d.timer); d.pending.push(at(ev)); flying.current = false; flush(); drag.current = null; // the queue keeps the last moves before the release
     const [x, y] = at(ev, d.t0); send({ type: 'release', x, y }, d.view);
   };
 
