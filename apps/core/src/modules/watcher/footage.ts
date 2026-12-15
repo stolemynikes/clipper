@@ -33,19 +33,43 @@ export async function fetchFootage(name: string, urls: string[]): Promise<string
   return files;
 }
 
+/** Windows-safe relative path: no reserved characters, each part short (Drive names run past MAX_PATH). */
+export const safePath = (rel: string) => rel.split('/').map((part, i, all) => {
+  const clean = part.replace(/[<>:"|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '') || '_';
+  const ext = i === all.length - 1 ? (/\.[a-z0-9]{2,4}$/i.exec(clean)?.[0] ?? '') : '';
+  return clean.length > 70 ? clean.slice(0, 70 - ext.length).trimEnd() + ext : clean;
+}).join('/');
+
+/** Drive folder, a few files per pass: list it, then fetch missing videos one by one, so one file Drive refuses
+ * (quota, odd name) no longer stops the whole folder, and a 228-file folder fills up over several passes. */
+async function driveFolder(dir: string, url: string, signal: AbortSignal) {
+  const list = JSON.parse(await runCmd(paths.pythonBin, ['-m', 'gdown', '--json', url], { timeoutMs: 300_000 })) as { url: string; path: string }[];
+  let got = 0;
+  for (const f of list.filter((f) => VIDEO.test(f.path))) {
+    const target = join(dir, safePath(f.path));
+    if (got >= PER_PASS || signal.aborted || dirBytes(dir) > MAX_BYTES) break;
+    if (existsSync(target) && statSync(target).size > 0) continue;
+    mkdirSync(join(target, '..'), { recursive: true });
+    try { await runCmd(paths.pythonBin, ['-m', 'gdown', '--quiet', f.url, '-O', target], { timeoutMs: 3600_000, signal }); got++; }
+    catch (err) { rmSync(target, { force: true }); log.warn('footage file skipped', { file: safePath(f.path), error: String(err).split('\n').slice(-2).join(' ').slice(0, 200) }); }
+  }
+}
+
 async function fetchOne(dir: string, url: string): Promise<string[]> {
-  const done = join(dir, '.done');
-  if (!existsSync(done) || readFileSync(done, 'utf8') !== url) {
-    rmSync(dir, { recursive: true, force: true });
-    mkdirSync(dir, { recursive: true });
+  const done = join(dir, '.done'), driveDir = url.includes('drive.google.com') && url.includes('/folders/');
+  const fresh = !existsSync(done) || readFileSync(done, 'utf8') !== url;
+  if (fresh) { rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true }); }
+  if (driveDir) { // every pass: a few more files
+    const stop = new AbortController();
+    await driveFolder(dir, url, stop.signal).catch((err) => log.warn('footage folder list failed', { error: String(err).split('\n').slice(-2).join(' ').slice(0, 200) }));
+    writeFileSync(done, url);
+  } else if (fresh) {
     const timeoutMs = 2 * 3600_000;
     // gdown has no size limit: stop it once the folder passes MAX_BYTES and keep what came.
     const stop = new AbortController();
     const watch = setInterval(() => { if (dirBytes(dir) > MAX_BYTES) { log.warn('footage folder over 20 GB, stopping download'); stop.abort(); } }, 15_000);
-    if (url.includes('drive.google.com')) {
-      const folder = url.includes('/folders/');
-      // One file Drive refuses (quota, removed) must not lose the rest: keep what came, only videos count.
-      await runCmd(paths.pythonBin, ['-m', 'gdown', ...(folder ? ['--folder'] : ['--fuzzy']), '--quiet', url, '-O', folder ? dir : dir + '/'], { timeoutMs, signal: stop.signal })
+    if (url.includes('drive.google.com')) { // a single Drive file; folders go through driveFolder
+      await runCmd(paths.pythonBin, ['-m', 'gdown', '--fuzzy', '--quiet', url, '-O', dir + '/'], { timeoutMs, signal: stop.signal })
         .catch((err) => log.warn('footage download incomplete', { error: String(err).split('\n').slice(0, 2).join(' ').slice(0, 200) }));
     } else {
       const zip = join(dir, 'footage.download');

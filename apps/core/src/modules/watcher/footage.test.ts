@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { footagePick } from '../vod-clipper/analyze.ts';
-import { dropboxDirect, footageLinks } from './footage.ts';
+import { dropboxDirect, footageLinks, safePath } from './footage.ts';
 
 const cfg = { windowSec: 5, leadInSec: [30, 60] as [number, number], weights: { chatRate: 1, emoteScore: 0.8, viewerClipHits: 2, audioPeak: 0.5 }, emotes: {} };
 const limits = { minSec: 15, maxSec: 60 };
@@ -34,4 +34,12 @@ test('lessonRank: learned laughter lifts a quieter stretch above a louder one, t
   assert.deepEqual(lessonRank(cands, peaks, { laugh: 0.4, cheer: 0 }, 2).map((x) => x.start), [0, 100]);
   assert.equal(lessonRank(cands, peaks, { laugh: 0.4, cheer: 0 }, 1)[0].start, 100); // 0.8 x 1.4 beats 1
   assert.equal(lessonRank(cands, peaks, { laugh: -0.4, cheer: 0 }, 1)[0].start, 0);
+});
+
+test('safePath keeps Drive names Windows-safe and short', () => {
+  const p = safePath('EP. 99/_STAYING MARRIED DOESN’T MEAN YOU MAINTAINED IT_ Panel EXPLODES After Men Held Accountable: what?.mp4');
+  const [dir, file] = p.split('/');
+  assert.equal(dir, 'EP. 99');
+  assert.ok(file.endsWith('.mp4') && file.length <= 70 && !/[:?]/.test(file), file);
+  assert.equal(safePath('a/b. /c.mov'), 'a/b/c.mov');
 });
