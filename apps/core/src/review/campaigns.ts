@@ -87,7 +87,7 @@ ${text.slice(0, 12_000)}`;
     method: 'POST', signal: AbortSignal.timeout(600_000) /* cold load + CPU offload while a game holds VRAM took >180s */,
     body: JSON.stringify({
       model: loadSettings().titles?.model ?? 'gemma4:12b', stream: false, think: false, keep_alive: '2m',
-      format: { type: 'object', properties: props, required: Object.keys(props) }, options: { temperature: 0, num_predict: 900, num_ctx: 8192 /* the default window cut the answer when brief+prompt were long (VALORANT) */ },
+      format: { type: 'object', properties: props, required: Object.keys(props) }, options: { temperature: 0, num_predict: 2048 /* 900 cut long contentRules lists mid-JSON (done_reason length, Dec 14) */, num_ctx: 8192 /* the default window cut the answer when brief+prompt were long (VALORANT) */ },
       messages: [{ role: 'user', content: prompt }],
     }),
   });

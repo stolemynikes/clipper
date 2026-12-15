@@ -122,6 +122,8 @@ function overview(db: Db) {
 
 function review(db: Db) {
   const best = bestScores(db), busy = swapping(db), camps = new Map(allStreamers().map((s) => [s.name, s])), on = loadSettings().platforms;
+  const rank = (c: { claude: Suggestion | null; snip: Suggestion | null }) => (c.claude?.verdict === 'keep' ? 2 : 0) + (c.snip?.verdict === 'keep' ? 1 : 0)
+    - (c.claude?.verdict === 'skip' && c.snip?.verdict === 'skip' ? 1 : 0); // suggested keeps first, double skips last
   return pendingClips(db).map(({ clip, moment, source, streamer }) => {
     const sig = (moment.signals ?? {}) as Record<string, number>, cfg = camps.get(streamer.name), c = cfg?.campaign;
     const platforms = (Array.isArray(c?.rules?.platforms) ? c.rules.platforms : []).map(String).filter((p) => on[p as keyof typeof on]);
@@ -136,7 +138,7 @@ function review(db: Db) {
       claude: (clip.compliance?.claude ?? null) as Suggestion | null, snip: (clip.compliance?.snip ?? null) as Suggestion | null,
       look: (clip.compliance?.look ?? null) as string | null, swapping: busy.has(moment.id), v: existsSync(clip.filePath) ? Math.round(statSync(clip.filePath).mtimeMs) : 0, // v: new video after a swap // platforms: only where the publisher posts
     };
-  });
+  }).sort((x, y) => rank(y) - rank(x)); // stable: same rank keeps the old order
 }
 
 function detail(db: Db, name: string) {
