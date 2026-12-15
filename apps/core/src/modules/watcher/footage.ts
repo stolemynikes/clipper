@@ -44,14 +44,15 @@ export const safePath = (rel: string) => rel.split('/').map((part, i, all) => {
  * (quota, odd name) no longer stops the whole folder, and a 228-file folder fills up over several passes. */
 async function driveFolder(dir: string, url: string, signal: AbortSignal) {
   const list = JSON.parse(await runCmd(paths.pythonBin, ['-m', 'gdown', '--json', url], { timeoutMs: 300_000 })) as { url: string; path: string }[];
-  let got = 0;
+  let got = 0, failed = 0;
   for (const f of list.filter((f) => VIDEO.test(f.path))) {
+    if (failed >= 3) { log.warn('footage folder: Drive refuses files (quota), trying again next pass'); break; } // shared campaign folders hit Drive's download quota; don't hammer all 228
     const target = join(dir, safePath(f.path));
     if (got >= PER_PASS || signal.aborted || dirBytes(dir) > MAX_BYTES) break;
     if (existsSync(target) && statSync(target).size > 0) continue;
     mkdirSync(join(target, '..'), { recursive: true });
-    try { await runCmd(paths.pythonBin, ['-m', 'gdown', '--quiet', f.url, '-O', target], { timeoutMs: 3600_000, signal }); got++; }
-    catch (err) { rmSync(target, { force: true }); log.warn('footage file skipped', { file: safePath(f.path), error: String(err).split('\n').slice(-2).join(' ').slice(0, 200) }); }
+    try { await runCmd(paths.pythonBin, ['-m', 'gdown', '--quiet', f.url, '-O', target], { timeoutMs: 3600_000, signal }); got++; failed = 0; }
+    catch (err) { failed++; rmSync(target, { force: true }); log.warn('footage file skipped', { file: safePath(f.path), error: String(err).split('\n').slice(-2).join(' ').slice(0, 200) }); }
   }
 }
 
