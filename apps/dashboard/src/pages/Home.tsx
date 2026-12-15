@@ -7,9 +7,9 @@ const ACT: Record<Activity['kind'], [string, string]> = { new: ['scissors', 'tex
 const DAY = 86_400_000;
 const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
 
-function ListCard({ title, right, children, footer, className = '' }: { title: string; right?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string }) {
+function ListCard({ title, right, children, footer }: { title: string; right?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   return (
-    <section className={`card !p-0 flex flex-col md:min-h-[280px] max-h-[460px] md:max-h-none md:min-h-0 ${className}`}>
+    <section className="card !p-0 flex flex-col min-h-[280px] max-h-[460px] md:max-h-none md:min-h-0">
       <div className="flex items-center justify-between h-14 px-5 shrink-0"><h2 className="text-[17px] font-semibold m-0">{title}</h2>{right}</div>
       <div className="scroll flex-1 min-h-0 flex flex-col px-5">{children}</div>
       {footer}
@@ -22,17 +22,20 @@ const Tile = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 /** 30-day earned line from the overview (real totals per day; flat at 0 until something pays). */
-function Spark({ series }: { series: number[] }) {
-  const max = Math.max(...series, 0.01), w = 600, h = 96;
-  const pts = series.map((v, i) => `${(i / (series.length - 1)) * w},${h - (v / max) * (h - 8) - 4}`);
+function Spark({ series, views }: { series: number[]; views: number[] }) {
+  const w = 600, h = 96;
+  const line = (s: number[]) => { const max = Math.max(...s, 0.01); return s.map((v, i) => `${(i / (s.length - 1)) * w},${h - (v / max) * (h - 8) - 4}`); }; // each line on its own scale
+  const pts = line(series), vpts = line(views);
   const now = Date.now();
   return (
     <div className="flex flex-col gap-2 flex-1 min-h-[110px]">
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="w-full flex-1 min-h-0" aria-hidden>
         <defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--color-up)" stopOpacity=".28" /><stop offset="1" stopColor="var(--color-up)" stopOpacity="0" /></linearGradient></defs>
         <path d={`M${pts.join(' L')} L${w},${h} L0,${h} Z`} fill="url(#sg)" />
+        <path d={`M${vpts.join(' L')}`} fill="none" stroke="var(--color-a)" strokeWidth="1.5" strokeDasharray="5 4" strokeOpacity=".8" vectorEffect="non-scaling-stroke" />
         <path d={`M${pts.join(' L')}`} fill="none" stroke="var(--color-up)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
       </svg>
+      <div className="flex gap-4 text-xs text-m"><span className="flex items-center gap-1.5"><span className="w-4 h-0.5 bg-up rounded" />Earned</span><span className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-a" />Views</span></div>
       <div className="flex justify-between kicker">{[29, 20, 10].map((d) => <span key={d}>{day(now - d * DAY)}</span>)}<span>Today</span></div>
     </div>
   );
@@ -64,25 +67,20 @@ export function Home() {
           <div className="flex items-end justify-between gap-4 flex-wrap">
             <div className="flex flex-col gap-2">
               <span className="kicker">Earned · all platforms</span>
-              <span className={`text-[44px] md:text-[72px] font-bold tracking-[-0.04em] leading-none num ${d.earned > 0 ? '' : 'text-m'}`}><Counter value={d.earned} format={(n) => money(n, true)} /></span>
+              <span className={`text-[56px] md:text-[72px] font-bold tracking-[-0.04em] leading-none num ${d.earned > 0 ? '' : 'text-m'}`}><Counter value={d.earned} format={(n) => money(n, true)} /></span>
               <span className="text-sm text-m">{f > 0 ? <>After {f}% payout fee <b className="text-t">{money(d.earned * (1 - f / 100), true)}</b></>
                 : d.posted ? `From ${count(d.posted)} posted clip${d.posted === 1 ? '' : 's'}` : 'Nothing posted yet. Keep a clip to get started.'}</span>
             </div>
             {d.earnedWeek > 0 ? <span className="pill !text-up !border-up/30 bg-up/10"><Icon name="up" size={14} />+{money(d.earnedWeek)} this week</span> : null}
           </div>
-          {d.earned > 0 ? <Spark series={d.earnedSeries} /> : null /* an empty chart is noise */}
+          <Spark series={d.earnedSeries} views={d.viewsSeries} />
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             <a className="btn btn-1 col-span-2 sm:col-span-1" href="#/review"><Icon name="play" />Review {d.toReview} clip{d.toReview === 1 ? '' : 's'}</a>
-            <a className="btn hidden sm:flex" href="#/campaigns"><Icon name="flag" />Campaigns</a>
-            <a className="btn hidden sm:flex" href="#/history"><Icon name="clock" />History</a>
+            <a className="btn" href="#/campaigns"><Icon name="flag" />Campaigns</a>
+            <a className="btn" href="#/history"><Icon name="clock" />History</a>
           </div>
         </section>
-        {/* phone: the four numbers in one quiet row; the tiles and the waiting-clips card repeat the Review button */}
-        <div className="grid grid-cols-4 gap-2 md:hidden">
-          {([['Views', d.viewsWeek], ['Posted', d.posted], ['Kept', d.kept], ['Skipped', d.skipped]] as const).map(([l, n]) => (
-            <div key={l} className="flex flex-col gap-0.5"><span className="text-[20px] font-bold num leading-tight"><Count n={n} /></span><span className="text-xs text-m">{l}</span></div>))}
-        </div>
-        <div className="hidden md:grid grid-cols-2 gap-4 auto-rows-[minmax(104px,auto)]">
+        <div className="grid grid-cols-2 gap-4 auto-rows-[minmax(104px,auto)]">
           <Tile label="Views this week"><Count n={d.viewsWeek} />{trend != null ? <span className={`text-sm font-semibold ml-2 ${trend >= 0 ? 'text-up' : 'text-down'}`}>{trend >= 0 ? '+' : ''}{trend}%</span> : null}</Tile>
           <Tile label="Clips posted"><Count n={d.posted} /></Tile>
           <Tile label="Kept"><Count n={d.kept} /></Tile>
@@ -108,7 +106,7 @@ export function Home() {
               <span className="flex-1 min-w-0 truncate font-medium">{text}</span><Icon name="next" size={14} className="text-f" />
             </a>)) : <Empty icon="check" title="All done" text="Nothing needs you right now. New clips and campaigns show up here." />}
         </ListCard>
-        <ListCard className="hidden md:flex" title="Ending soon" right={<span className="kicker">Post before</span>}>
+        <ListCard title="Ending soon" right={<span className="kicker">Post before</span>}>
           {d.endingSoon.length ? d.endingSoon.map((c: Campaign) => (
             <a key={c.name} href={`#/campaigns/${c.name}`} className="flex items-center gap-3 h-16 no-underline border-b border-line last:border-0">
               <span className="w-8 h-8 rounded-full bg-r flex items-center justify-center text-xs font-semibold uppercase shrink-0">{c.name[0]}</span>
@@ -120,7 +118,7 @@ export function Home() {
             </a>))
             : <Empty icon="clock" title="Nothing ending this week" text="Campaigns that end within 7 days show up here." />}
         </ListCard>
-        <ListCard className="hidden md:flex" title="Activity" right={<a href="#/history" className="text-sm font-semibold no-underline text-a">History</a>} footer={act.footer}>
+        <ListCard title="Activity" right={<a href="#/history" className="text-sm font-semibold no-underline text-a">History</a>} footer={act.footer}>
           {/* stable key: a new item slides in on the 15 s refetch, the rest moves down (initial={false}: no animation on first load) */}
           {act.shown.length ? <AnimatePresence initial={false}>{act.shown.map((a) => (
             <motion.div key={`${a.kind}-${a.at}-${a.text}`} layout="position" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}

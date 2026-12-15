@@ -14,7 +14,7 @@ export interface Activity { kind: 'new' | 'kept' | 'skipped' | 'posted'; text: s
 export interface Overview {
   paused: boolean; study: boolean; learning: boolean; practice: boolean; claude: boolean; working: number; failed: number; autoPost: boolean; toReview: number; /** Proposals done testing, waiting for approve or reject. */ toDecide: number; toPost: number; kept: number; skipped: number; posted: number; postedThisWeek: number;
   views: number; earned: number; reviewFrom: string[]; campaigns: Campaign[]; endingSoon: Campaign[]; canJoin: number; activity: Activity[];
-  earnedSeries: number[]; earnedWeek: number; viewsWeek: number; viewsPrevWeek: number; reviewIds: number[]; sites: string[];
+  earnedSeries: number[]; viewsSeries: number[]; earnedWeek: number; viewsWeek: number; viewsPrevWeek: number; reviewIds: number[]; sites: string[];
 }
 export interface Suggestion { verdict: 'keep' | 'skip'; note: string }
 

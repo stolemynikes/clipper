@@ -100,7 +100,8 @@ function overview(db: Db) {
   const st = status(db), posts = allPosts(db), busy = clipping(db), camps = allStreamers().filter((s) => s.campaign).map((s) => campaignRow(s, posts, busy));
   const now = Date.now(), week = now - 7 * DAY, at = timeline(db, posts), wk = at(week), wk2 = at(now - 14 * DAY);
   const end = new Date(); end.setHours(24, 0, 0, 0); // end of today
-  const earnedSeries = Array.from({ length: 30 }, (_, i) => at(end.getTime() - (29 - i) * DAY).earned);
+  const days = Array.from({ length: 30 }, (_, i) => at(end.getTime() - (29 - i) * DAY));
+  const earnedSeries = days.map((x) => x.earned), viewsSeries = days.map((x) => x.views);
   const views = posts.reduce((t, p) => t + (p.views ?? 0), 0), earned = camps.reduce((t, c) => t + c.earned, 0), pending = pendingClips(db);
   const recentClips = db.$client.prepare(`select c.id, c.status, c.created_at at, s.name streamer from clips c join moments m on m.id = c.moment_id
     join sources so on so.id = m.source_id join streamers s on s.id = so.streamer_id where c.status != 'practice' order by c.created_at desc limit 30`).all() as { id: number; status: string; at: number; streamer: string }[];
@@ -113,7 +114,7 @@ function overview(db: Db) {
     autoPost: loadSettings().publish?.auto !== false, // Review button: "Keep and post" only when keeping really posts
     toReview: sum(st.clips, 'pending_review'), toDecide: proposals().filter((p) => (p.status === 'testing' || p.status === 'ready') && (p.untested || p.pairs.length >= MIN_PAIRS)).length, toPost: ready(db).filter((c) => !c.accounts.length || c.accounts.some((a) => !a.posted)).length, kept: sum(st.clips, 'approved', 'posted'), skipped: sum(st.clips, 'rejected'),
     posted: posts.length, postedThisWeek: posts.filter((p) => (p.postedAt ?? 0) >= week).length,
-    views, earned, earnedSeries, earnedWeek: earned - wk.earned, viewsWeek: views - wk.views, viewsPrevWeek: wk.views - wk2.views,
+    views, earned, earnedSeries, viewsSeries, earnedWeek: earned - wk.earned, viewsWeek: views - wk.views, viewsPrevWeek: wk.views - wk2.views,
     reviewFrom: [...new Set(pending.map((r) => r.streamer.name))], reviewIds: pending.slice(0, 3).map((r) => r.clip.id),
     sites: [...new Set(camps.map((c) => c.site))],
     campaigns: camps.filter((c) => c.on), endingSoon: camps.filter((c) => c.open && c.daysLeft <= 7).sort((a, b) => a.daysLeft - b.daysLeft),
