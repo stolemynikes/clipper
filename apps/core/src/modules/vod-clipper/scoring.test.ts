@@ -72,3 +72,11 @@ test("allowed spans: peaks outside are skipped, clips stay inside the span", () 
   assert.deepEqual(m.map((x) => x.peakAt), [900]);
   assert.equal(m[0].start, 880); // lead-in clamped to the span start
 });
+
+test("a lone message in a near-silent stream is no chat spike", () => {
+  const chat: ChatMessage[] = [{ t: 100, user: "a", text: "KEKW" }, { t: 5000, user: "b", text: "hi" }];
+  const w = scoreWindows({ durationSec: 6000, chat }, cfg);
+  assert.ok(w.every((x) => x.signals.chatRate <= 0 && x.signals.emoteScore <= 0));
+  const loud: ChatMessage[] = Array.from({ length: 8 }, (_, i) => ({ t: 100 + i * 0.5, user: `u${i}`, text: "KEKW" }));
+  assert.ok(scoreWindows({ durationSec: 6000, chat: loud }, cfg)[20].signals.chatRate > 2); // 8 messages in one window still counts
+});

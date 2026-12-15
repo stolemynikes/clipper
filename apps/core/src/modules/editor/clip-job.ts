@@ -10,6 +10,7 @@ import { logger } from '../../log.ts';
 import { runCmd } from '../../proc.ts';
 import { enqueue } from '../../queue/queue.ts';
 import { sourceContext } from '../vod-clipper/analyze.ts';
+import { MIN_BURST } from '../vod-clipper/scoring.ts';
 import { loudness } from '../watcher/footage.ts';
 import { burstChat, type ChatLine, matchChat } from './chat-overlay.ts';
 import { RUN_ON_SEC, trimWindow } from './trim.ts';
@@ -188,6 +189,12 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const hw = readHardwareConfig();
   const dir = join(paths.dataDir, 'clips', String(momentId));
   mkdirSync(dir, { recursive: true });
+  // Picked on chat alone from a near-silent stream (before scoring.ts needed MIN_BURST): nothing happened, skip before the download.
+  const sig = (moment.signals ?? {}) as Record<string, number>, chatIn = join(dir, 'chat.json');
+  if (!prev && !proof && !look && !sig.viewerClipHits && (sig.chatRate ?? 0) >= 1 && existsSync(chatIn) && JSON.parse(readFileSync(chatIn, 'utf8')).length < MIN_BURST) {
+    db.update(moments).set({ status: 'skipped' }).where(eq(moments.id, momentId)).run();
+    return log.warn(`moment ${momentId} skipped: chat spike from fewer than ${MIN_BURST} messages`);
+  }
   if (!proof && !look) db.update(moments).set({ status: 'rendering' }).where(eq(moments.id, momentId)).run();
 
   // Only the moment itself is downloaded, never the whole VOD.

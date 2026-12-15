@@ -31,6 +31,8 @@ export interface ScoreInput {
   allowed?: [number, number][]; // only clip inside these [from, to] spans (seconds), e.g. the chapters of the campaign's game
 }
 
+export const MIN_BURST = 5; // chat messages in one window before chat or emotes can count as a spike
+
 function zScores(values: number[]): number[] {
   const mean = values.reduce((a, b) => a + b, 0) / values.length;
   const sd = Math.sqrt(values.reduce((a, v) => a + (v - mean) ** 2, 0) / values.length);
@@ -56,8 +58,10 @@ export function scoreWindows(input: ScoreInput, cfg: ScoringConfig): { score: nu
     for (let i = first; i <= last; i++) clipHits[i]++;
   }
 
-  const chatZ = zScores(counts.map((c) => c / w));
-  const emoteZ = zScores(emotes);
+  // A spike needs real chat: in a near-silent stream (ufb0ts: 3 messages in 6.5 h) one lone message is a huge z-score.
+  const busy = (z: number, i: number) => (counts[i] >= MIN_BURST ? z : Math.min(z, 0));
+  const chatZ = zScores(counts.map((c) => c / w)).map(busy);
+  const emoteZ = zScores(emotes).map(busy);
   const audioZ = input.audio ? zScores(Array.from({ length: n }, (_, i) => input.audio![i] ?? 0)) : new Array(n).fill(0);
   const k = cfg.weights;
 
