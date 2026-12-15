@@ -24,9 +24,9 @@ const CHROME = [join(process.env.ProgramFiles ?? 'C:/Program Files', 'Google/Chr
 const SIGNUP: Record<AccountPlatform, string> = { tiktok: 'https://www.tiktok.com/signup', youtube: 'https://www.youtube.com/create_channel', instagram: 'https://www.instagram.com/accounts/emailsignup/', x: 'https://x.com/i/flow/signup' };
 /** Brand kit per account kind (Ink style, data/branding/ink): what the owner pastes when making a new account. */
 export const KIT: Partial<Record<string, { name: string; handle: string; bio: string; avatar: string }>> = {
-  streamers: { name: 'STASH ✦', handle: 'stashclipsdaily', bio: 'The best stream moments, every day ✦', avatar: '/setup/kit/stash-avatar.png' },
-  music: { name: 'ENCORE ✦', handle: 'encoreclipsstash', bio: 'Live music moments worth replaying ✦', avatar: '/setup/kit/encore-avatar.png' },
-  product: { name: 'Sandbox Builds', handle: 'sandboxbuildsdaily', bio: 'The Best AI Tool for Roblox Devs: forgegui.com. Roblox games built with AI prompts, every day.', avatar: '/setup/kit/sandbox-avatar.png' }, // bio line required by the ForgeGUI brief
+  streamers: { name: 'Stash Clips', handle: 'stashclipsdaily', bio: 'The best stream moments, every day.', avatar: '/setup/kit/stash-avatar.png' },
+  music: { name: 'Encore Clips', handle: 'encoreclipsstash', bio: 'Live music moments worth replaying.', avatar: '/setup/kit/encore-avatar.png' },
+  product: { name: 'SANDBOX', handle: 'sandboxbuildsdaily', bio: 'The Best AI Tool for Roblox Devs: forgegui.com. Roblox games built with AI prompts, every day.', avatar: '/setup/kit/sandbox-avatar.png' }, // bio line required by the ForgeGUI brief
 };
 export const LABEL: Record<AccountPlatform, string> = { youtube: 'YouTube Shorts', tiktok: 'TikTok', instagram: 'Instagram Reels', x: 'X' };
 const port = () => Number(process.env.REVIEW_PORT || 8787);
