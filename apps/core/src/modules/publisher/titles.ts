@@ -73,6 +73,17 @@ Return JSON with:
 - "hook": max 6 words shown on screen in the first second, same language, a teaser that makes people stay (not the same words as the title). Vary the wording: avoid "actually".`;
 }
 
+/** Product demos (bloxclips/ForgeGUI): the owner wants plain "what happens" titles, not curiosity-gap clickbait ("100,000 Balloons was TOO much" undersold a 1,000,000 counter). */
+export function demoPrompt(transcript: string) {
+  return `You write titles for short vertical clips (TikTok, YouTube Shorts) that show a game or build being made with an AI tool.
+${transcript.slice(0, 2000)}
+
+Return JSON with:
+- "moment": one plain sentence: what visibly happens or gets built, from first to last frame.
+- "title": 30-60 characters. Say plainly what happens and its result, like "Lifting the tallest building with 1,000,000 balloons" or "Building a basketball court 100x bigger". Use the real numbers shown on screen (counters, scores, multipliers) from the LAST frames, exactly. No CAPS words, no hype words (crazy, insane, unreal, bold, wild), no "...", no emoji, no hashtags.
+- "hook": max 6 words shown on screen in the first second: the goal or challenge, e.g. "Can 1,000,000 balloons lift it?".`;
+}
+
 const words = (t: string) => new Set(t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
 /** Same or nearly the same words in any order ("The raw energy of this CMA stage collaboration" = "The pure energy of ..."): 70%+ shared, ignoring emoji, case and punctuation. */
 export const isDuplicate = (title: string, taken: string[]) => {
@@ -98,7 +109,7 @@ export function takenTitles(db: Db, streamerId: number | null, exceptClipId = 0)
     .where(and(eq(sources.streamerId, streamerId), isNotNull(clips.title), ne(clips.id, exceptClipId))).orderBy(desc(clips.id)).limit(30).all().map((r) => r.t!);
 }
 
-export async function generateTitle(transcript: string, streamer: string, model: string, style: TitleStyle = 'mild', kind: Kind = 'gaming', images: string[] = [], taken: string[] = []): Promise<TitleOut> {
+export async function generateTitle(transcript: string, streamer: string, model: string, style: TitleStyle = 'mild', kind: Kind = 'gaming', images: string[] = [], taken: string[] = [], demo = false): Promise<TitleOut> {
   const tw = tweaks(undefined, kind);
   const t0 = Date.now();
   const r = await fetch(`${OLLAMA}/api/chat`, {
@@ -108,13 +119,13 @@ export async function generateTitle(transcript: string, streamer: string, model:
       keep_alive: '2m', // free VRAM soon: Whisper needs it for the next render
       format: { type: 'object', properties: { ...(kind === 'music' ? { scene: { type: 'string' }, ...(images.length ? { footage_text: { type: 'string' } } : {}) } : {}), moment: { type: 'string' }, title: { type: 'string' }, hook: { type: 'string' } }, required: [...(kind === 'music' ? ['scene'] : []), 'moment', 'title', 'hook'] },
       options: { temperature: 0.7 },
-      messages: [{ role: 'user', content: (kind === 'music' ? musicPrompt(transcript, images.length > 0) : titlePrompt(transcript, streamer, style, tw.titleExamples ?? [])) + avoidLine(taken), ...(images.length ? { images } : {}) }],
+      messages: [{ role: 'user', content: (kind === 'music' ? musicPrompt(transcript, images.length > 0) : demo ? demoPrompt(transcript) : titlePrompt(transcript, streamer, style, tw.titleExamples ?? [])) + avoidLine(taken), ...(images.length ? { images } : {}) }],
     }),
   });
   if (!r.ok) throw new Error(`Ollama ${model} failed: ${r.status} ${(await r.text()).slice(0, 200)}`);
   const j = await r.json() as { message?: { content?: string } };
   const raw = JSON.parse(j.message?.content ?? '{}') as Partial<TitleOut> & { scene?: string; footage_text?: string };
-  const out = { ...cleanTitle(raw, tw.titleMax, kind === 'music' ? 60 : 40), ...(raw.footage_text ? { footageText: /^y/i.test(raw.footage_text) } : {}), ...(raw.scene && images.length ? { scene: raw.scene } : {}) };
+  const out = { ...cleanTitle(raw, demo ? 70 : tw.titleMax, kind === 'music' ? 60 : 40), ...(raw.footage_text ? { footageText: /^y/i.test(raw.footage_text) } : {}), ...(raw.scene && images.length ? { scene: raw.scene } : {}) };
   log.info(`title by ${model} in ${Date.now() - t0} ms${raw.scene ? ` (scene: ${raw.scene.slice(0, 60)})` : ''}${out.footageText ? ' (footage has text)' : ''}`);
   return out;
 }
@@ -127,7 +138,7 @@ export const fewWords = (t: string | null | undefined) => !t || t.split(' ').len
 const SILENT = '(Nobody speaks in this clip. The images are frames from it, in order: title what visibly happens or gets built, using only what you see. No person is on screen: do not use any name as if it were a person.)';
 
 /** Title + hook for a transcript, or null (then publish uses fallbackTitle). Runs before the final encode so the hook is burned in. */
-export async function makeTitle(said: string | null, streamer: string, style: TitleStyle, kind: Kind = 'gaming', images: string[] = [], taken: string[] = [], brief: string[] = []): Promise<(TitleOut & { style: TitleStyle }) | null> {
+export async function makeTitle(said: string | null, streamer: string, style: TitleStyle, kind: Kind = 'gaming', images: string[] = [], taken: string[] = [], brief: string[] = [], demo = false): Promise<(TitleOut & { style: TitleStyle }) | null> {
   if (fewWords(said) && !images.length) return null;
   const transcript = (fewWords(said) ? `${SILENT}${said ? ` Words heard: ${said}` : ''}` : said!)
     // the campaign brief names the product or show (bloxclips: ForgeGUI, an AI Roblox builder), so titles say what it really is
@@ -136,12 +147,12 @@ export async function makeTitle(said: string | null, streamer: string, style: Ti
   try {
     const model = loadSettings().titles?.model ?? 'gemma4:12b';
     if (fewWords(said)) streamer = 'an unnamed creator'; // the account name is not a person on screen (bloxclips: "bloxclips has ZERO brain cells")
-    let out = await generateTitle(transcript, streamer, model, style, kind, images, taken);
+    let out = await generateTitle(transcript, streamer, model, style, kind, images, taken, demo);
     // cleanTitle cuts an over-long title with "…" (the emoji is lost): ask again like a repeat
     const badHook = (o: TitleOut) => kind === 'music' && !hookFromNames(o.hook, transcript, o.scene);
     for (let i = 0; i < 2 && (isDuplicate(out.title, taken) || out.title.endsWith('…') || badHook(out)); i++) {
       log.info(`title repeats, is too long or the hook uses unknown names, asking again: ${out.title} | ${out.hook}`);
-      out = await generateTitle(transcript, streamer, model, style, kind, images, [out.title, ...taken]);
+      out = await generateTitle(transcript, streamer, model, style, kind, images, [out.title, ...taken], demo);
     }
     if (badHook(out)) out = { ...out, hook: '' }; // no card beats a wrong name on screen
     return { ...out, style };
@@ -160,8 +171,9 @@ export async function titleClip(db: Db, { clipId, keepHook = false, quiet = fals
   const kind = kindFor(cfg);
   const song = kind === 'music';
   const dur = clip.durationSec ?? 20;
-  const images = (song || fewWords(clip.transcript)) && existsSync(clip.filePath) ? await frames(clip.filePath, dur, 360, [0.2, 0.5, 0.8].map((f) => dur * f)).catch(() => []) : [];
-  const t = await makeTitle(song ? songContext(source.url, cfg, clip.transcript ?? '') : clip.transcript, cfg.name, pickStyle(styleStats(db)), kind, images, takenTitles(db, source.streamerId, clipId), briefOf(cfg));
+  const demo = cfg.genre === 'product';
+  const images = (song || demo || fewWords(clip.transcript)) && existsSync(clip.filePath) ? await frames(clip.filePath, dur, 360, (demo ? [0.15, 0.5, 0.95] : [0.2, 0.5, 0.8]).map((f) => dur * f)).catch(() => []) : [];
+  const t = await makeTitle(song ? songContext(source.url, cfg, clip.transcript ?? '') : clip.transcript, cfg.name, pickStyle(styleStats(db)), kind, images, takenTitles(db, source.streamerId, clipId), briefOf(cfg), demo);
   if (t) db.update(clips).set({ title: t.title, ...(keepHook && clip.hook ? {} : { hook: t.hook }), titleStyle: t.style }).where(eq(clips.id, clipId)).run();
   if (notify) enqueue(db, 'review.notify', { clipId });
 }
