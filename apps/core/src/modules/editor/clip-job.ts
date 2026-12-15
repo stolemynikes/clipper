@@ -161,7 +161,11 @@ async function downloadSection(url: string, from: number, to: number, final: str
 
 export async function fetchSection(url: string, from: number, to: number, out: string) {
   // Footage: a local file. Stream copy, so the start snaps to the keyframe before `from`; the trim then cuts on sentences anyway.
-  if (!/^https?:/i.test(url)) return void await runCmd('ffmpeg', ['-y', '-v', 'error', '-ss', String(from), '-i', url, '-t', String(to - from), '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-avoid_negative_ts', 'make_zero', out]);
+  if (!/^https?:/i.test(url)) {
+    const cut = (codec: string[]) => runCmd('ffmpeg', ['-y', '-v', 'error', '-ss', String(from), '-i', url, '-t', String(to - from), '-map', '0:v:0', '-map', '0:a:0?', ...codec, '-avoid_negative_ts', 'make_zero', out]);
+    // ProRes/DNxHD .mov (brand kits) can't be copied into mp4: re-encode near-lossless instead.
+    return void await cut(['-c', 'copy']).catch(() => cut(['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k']));
+  }
   const vodId = vodIdOf(url), timeoutMs = 15 * 60_000; // a stalled download fails the job instead of holding the queue
   if (vodId) {
     try {

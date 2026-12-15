@@ -101,11 +101,16 @@ export async function watchFootage(db: Db) {
   }
 }
 
+/** Smallest side in pixels; thin strips and banners can't become a vertical clip. */
+const minSide = async (file: string) => Math.min(...(await runCmd('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file])).split(',').map(Number)) || 0;
+export const MIN_SIDE = 400;
+
 async function watchOne(db: Db, cfg: StreamerConfig) {
   const streamerId = ensureStreamer(db, cfg, cfg.name).id;
   let added = 0;
   for (const file of await fetchFootage(cfg.name, cfg.footage!)) {
     if (added >= PER_PASS) break;
+    if (await minSide(file).catch(() => 0) < MIN_SIDE) continue; // banner, strip or no video stream
     const row = db.insert(sources).values({ url: file, streamerId, durationSec: Math.round(await probe(file)) }).onConflictDoNothing().returning().get();
     if (!row) continue;
     enqueue(db, 'vod.analyze', { sourceId: row.id, vodId: '' });

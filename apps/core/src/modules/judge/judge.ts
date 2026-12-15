@@ -98,8 +98,8 @@ export async function frames(file: string, dur: number, width = 360, at = [0.2, 
   const out: string[] = [];
   for (const t of at) {
     const jpg = await runCmd('powershell', ['-NoProfile', '-Command', // binary stdout via base64: runCmd returns text
-      `$p=[IO.Path]::GetTempFileName()+'.jpg'; ffmpeg -v error -y -ss ${t.toFixed(1)} -i '${file.replace(/'/g, "''")}' -frames:v 1 -vf scale=${width}:-2 $p; [Convert]::ToBase64String([IO.File]::ReadAllBytes($p)); Remove-Item $p`]);
-    out.push(jpg.trim());
+      `$p=[IO.Path]::GetTempFileName()+'.jpg'; ffmpeg -v error -y -ss ${t.toFixed(1)} -i '${file.replace(/'/g, "''")}' -frames:v 1 -vf scale=${width}:-2 $p; if (Test-Path $p) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($p)); Remove-Item $p }`]);
+    if (jpg.trim()) out.push(jpg.trim()); // a seek past the last frame gives no image: use the others
   }
   return out;
 }
