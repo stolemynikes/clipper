@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agreement, presortPrompt } from './presort.ts';
+import { agreement, heard, presortPrompt } from './presort.ts';
 
 test('agreement: splits by suggested side and counts matches with the final decision', () => {
   const a = agreement([
@@ -11,6 +11,12 @@ test('agreement: splits by suggested side and counts matches with the final deci
   ]);
   assert.deepEqual(a.find((x) => x.who === 'snip'), { who: 'snip', keep: { n: 1, right: 1 }, skip: { n: 2, right: 1 } });
   assert.deepEqual(a.find((x) => x.who === 'claude'), { who: 'claude', keep: { n: 1, right: 0 }, skip: { n: 0, right: 0 } });
+});
+
+test('heard: plain words from the audio detector, quiet parts left out', () => {
+  assert.equal(heard({ laughMax: 0.41, cheerMax: 0.7, musicRatio: 0.05 }), 'laughing, loud cheering or screaming');
+  assert.equal(heard({ laughMax: 0.05, musicRatio: 0.5 }), 'music most of the time');
+  assert.equal(heard(null), '');
 });
 
 test('presortPrompt: shows the owner examples with skip reasons', () => {

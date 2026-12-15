@@ -12,13 +12,14 @@ export const PRESORT_FORMAT = { type: 'object', properties: { verdict: { type: '
 const said = (t: string | null) => (t ?? '').replace(/\s+/g, ' ').slice(0, 220) || '(no speech)';
 
 /** Prompt: the owner's recent decisions as examples, then this clip. Images: 6 frames in time order. */
-export function presortPrompt(streamer: string, clip: { title: string | null; transcript: string | null; seconds: number; viewerClips: number }, examples: Example[]): string {
+export function presortPrompt(streamer: string, clip: { title: string | null; transcript: string | null; seconds: number; viewerClips: number; heard?: string }, examples: Example[]): string {
   const ex = examples.map((e) => `- "${e.title ?? 'no title'}" | said: ${said(e.transcript)} -> ${e.kept ? 'KEEP' : `SKIP${e.reason ? ` (${e.reason})` : ''}`}`).join('\n');
   return `You pre-sort short vertical clips (TikTok/Shorts) cut from ${streamer}'s streams or videos. The owner keeps a clip only if something actually happens that a stranger would watch to the end: a clear reaction, a punchline, a fail, a surprise, real emotion or a strong line. They skip setup and small talk, thanking subs or gifts, instructions, dark or unreadable shots, clips without speech where nothing visible happens, and clips that stop before the payoff.
 ${ex ? `\nThe owner's recent decisions on this streamer:\n${ex}\n` : ''}
 The images are 6 frames from this clip, in time order. Length ${clip.seconds}s. Viewers made ${clip.viewerClips} Twitch clips of this moment.
 Title: "${clip.title ?? 'none'}"
 Said: ${said(clip.transcript)}
+Heard (audio detector): ${clip.heard || 'nothing special'}
 
 Most clips should be skipped; keep only clear moments. Return JSON: "verdict" keep or skip, "note" one short plain sentence why (max 15 words, no scores).`;
 }
@@ -36,6 +37,14 @@ export function saveSuggestion(db: Db, clipId: number, key: 'snip' | 'claude', s
   const clip = db.select().from(clips).where(eq(clips.id, clipId)).get();
   if (!clip) return;
   db.update(clips).set({ compliance: { ...(clip.compliance as object), [key]: { ...s, note: s.note.slice(0, 200), at: Date.now() } } as any }).where(eq(clips.id, clipId)).run();
+}
+
+/** The audio detector's findings (YAMNet laugh/cheer/music) in plain words, so the model 'hears' the clip. */
+export function heard(m: { laughMax?: number; cheerMax?: number; musicRatio?: number } | null | undefined): string {
+  if (!m) return '';
+  const lvl = (x = 0) => (x >= 0.6 ? 'loud ' : x >= 0.3 ? '' : null);
+  return [lvl(m.laughMax) !== null && `${lvl(m.laughMax)}laughing`, lvl(m.cheerMax) !== null && `${lvl(m.cheerMax)}cheering or screaming`, (m.musicRatio ?? 0) >= 0.3 && 'music most of the time']
+    .filter(Boolean).join(', ');
 }
 
 export interface Agreement { who: 'snip' | 'claude'; keep: { n: number; right: number }; skip: { n: number; right: number } }

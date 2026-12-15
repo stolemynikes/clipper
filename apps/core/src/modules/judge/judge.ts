@@ -18,7 +18,7 @@ import { tweaks } from '../practice/proposals.ts';
 import { keepWindow } from '../practice/practice.ts';
 import { sourceContext } from '../vod-clipper/analyze.ts';
 import { type Proposal, proposalDir, proposals, recordPair } from '../practice/proposals.ts';
-import { examples, presortPrompt, PRESORT_FORMAT, saveSuggestion } from './presort.ts';
+import { examples, heard, presortPrompt, PRESORT_FORMAT, saveSuggestion } from './presort.ts';
 import { LAYOUT_PREFIX, layoutPrompt, layoutResult, layoutRules, type Rule } from './layout.ts';
 
 const log = logger('judge');
@@ -200,7 +200,7 @@ async function presort(db: Db, clipId: number, model: string, gpu: boolean) {
   const moment = db.select().from(moments).where(eq(moments.id, clip.momentId)).get()!;
   const { source, cfg } = sourceContext(db, moment.sourceId);
   const dur = clip.durationSec ?? 20, sig = (moment.signals ?? {}) as Record<string, number>;
-  const prompt = presortPrompt(cfg.name, { title: clip.title, transcript: clip.transcript, seconds: Math.round(dur), viewerClips: sig.viewerClipHits ?? 0 }, examples(db, source.streamerId!));
+  const prompt = presortPrompt(cfg.name, { title: clip.title, transcript: clip.transcript, seconds: Math.round(dur), viewerClips: sig.viewerClipHits ?? 0, heard: heard((clip.compliance as { music?: Record<string, number> } | null)?.music) }, examples(db, source.streamerId!));
   const j = await askJson(model, gpu, prompt, PRESORT_FORMAT, await frames(clip.filePath, dur, 360, [0.08, 0.25, 0.42, 0.58, 0.75, 0.92].map((f) => dur * f)));
   if (j.verdict !== 'keep' && j.verdict !== 'skip') return;
   saveSuggestion(db, clipId, 'snip', { verdict: j.verdict, note: String(j.note ?? ''), model });
