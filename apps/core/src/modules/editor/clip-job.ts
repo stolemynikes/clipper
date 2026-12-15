@@ -18,7 +18,7 @@ import { CHAT_BOX, CHAT_LAG, renderTwitchChat, vodIdOf } from './twitch-chat.ts'
 import { checkClip, isSteadyMusic, MUSIC_WARN, needsDisclosure, type Music } from '../compliance/compliance.ts';
 import { findDuplicate } from '../compliance/duplicate.ts';
 import { accountStats } from '../../review/setup.ts';
-import { captionSpot, chatSpot, clearOfText, coldOpenArgs, endCardArgs, jumpCutArgs, jumpCuts, parseSilence, SILENCE_AF, duckFilter, faceTrouble, ffmpegArgs, filterGraph, followPath, hookSpot, type Layout, quietMusic, speechInMusic, duckMixArgs, type Rect, stackTop, teaserSpan } from './render.ts';
+import { captionSpot, chatSpot, clearOfText, brandArgs, coldOpenArgs, headlineLines, jumpCutArgs, jumpCuts, parseSilence, SILENCE_AF, duckFilter, faceTrouble, ffmpegArgs, filterGraph, followPath, hookSpot, type Layout, quietMusic, speechInMusic, duckMixArgs, type Rect, stackTop, teaserSpan } from './render.ts';
 import { buildAss, type Word } from './subtitles.ts';
 import { briefOf, fewWords, makeTitle, songContext, takenTitles } from '../publisher/titles.ts';
 import { frames } from '../judge/judge.ts';
@@ -304,7 +304,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const calm = matchChat(t.words, chatLines).map((c) => ({ ...c, s: Math.max(0, c.s - lead), e: Math.min(c.e, cut) - lead })).filter((c) => c.e > 0.5 && c.s < durationSec); // burst off: only reacted-to cards
 
   const genre = isFootage(cfg) && cfg.genre ? GENRES[cfg.genre] : undefined;
-  const title = look ? (prev?.hook || prev?.title ? { title: prev.title ?? '', hook: prev.hook ?? '', style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(song ? songContext(source.url, cfg, transcript, soundFacts((await loudness(src, 1).catch(() => [])).slice(Math.floor(lead), Math.ceil(cut)))) : transcript, cfg.name, pickStyle(styleStats(db)), kind, song || cfg.genre === 'product' || fewWords(transcript) ? await frames(src, cut - lead, 360, (cfg.genre === 'product' ? [0.15, 0.5, 0.95] : [0.2, 0.5, 0.8]).map((f) => lead + (cut - lead) * f)).catch(() => []) : [], takenTitles(db, source.streamerId, prev?.id), briefOf(cfg), cfg.genre === 'product'); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
+  const title = look ? (prev?.hook || prev?.title ? { title: prev.title ?? '', hook: prev.hook ?? '', style: prev.titleStyle } : null) : old || proof ? null : cfg.genre === 'product' && prev?.title ? { title: prev.title, hook: prev.hook ?? '', style: prev.titleStyle } : await makeTitle(song ? songContext(source.url, cfg, transcript, soundFacts((await loudness(src, 1).catch(() => [])).slice(Math.floor(lead), Math.ceil(cut)))) : transcript, cfg.name, pickStyle(styleStats(db)), kind, song || cfg.genre === 'product' || fewWords(transcript) ? await frames(src, cut - lead, 360, (cfg.genre === 'product' ? [0.15, 0.5, 0.95] : [0.2, 0.5, 0.8]).map((f) => lead + (cut - lead) * f)).catch(() => []) : [], takenTitles(db, source.streamerId, prev?.id), briefOf(cfg), cfg.genre === 'product'); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
   if (hook && title) title.hook = hook;
   const sfx = (music?.sfx ?? []).map(([a, b, w]) => [a - lead, b - lead, w] as [number, number, string]).filter(([a]) => a >= 0);
   // A flagged stem ducks the whole window: per-frame stem spans miss frames between runs (moment 965 kept a loud song at 4-6 s).
@@ -415,9 +415,12 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   }
   if ((live.jumpCut || live.pauseCut) && !(live.coldOpen && teaser)) await cutQuiet(liveOut, !!live.pauseCut); // shortcut: jump cut and cold open never together (teaser times would shift), combine when both win
   if (live.coldOpen && teaser) await openCold(liveOut); // owner-accepted cold open
-  const card = cfg.campaign?.endCard; // brief asks for a brand logo + call to action at the end (ForgeGUI)
+  const card = cfg.campaign?.endCard; // brief: brand logo + call to action at the end (ForgeGUI); Radar study: headline on top the whole clip
   if (card && !proof) {
-    await runCmd('ffmpeg', endCardArgs(liveOut, 'card.mp4', isAbsolute(card.image) ? card.image : join(paths.rootDir, card.image), card.text, card.sec ?? 3.5, hw?.encoder ?? 'libx264', fwd(relative(dir, join(paths.rootDir, 'assets', 'fonts', 'Montserrat-Bold.ttf')))), { cwd: dir });
+    const dur = Number((await runCmd('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', liveOut], { cwd: dir })).trim());
+    const lines = title?.title ? headlineLines(title.title) : [];
+    writeFileSync(join(dir, 'headline.txt'), lines.join('\n')); writeFileSync(join(dir, 'cta.txt'), card.text);
+    await runCmd('ffmpeg', brandArgs(liveOut, 'card.mp4', { image: isAbsolute(card.image) ? card.image : join(paths.rootDir, card.image), sec: card.sec ?? 3.5, dur, headline: lines.length > 0, encoder: hw?.encoder ?? 'libx264', font: fwd(relative(dir, join(paths.rootDir, 'assets', 'fonts', 'Montserrat-Bold.ttf'))) }), { cwd: dir });
     renameSync(join(dir, 'card.mp4'), join(dir, liveOut));
   }
   // Practice A/B: same moment again with the proposal on top of the live template; the judge compares the two.

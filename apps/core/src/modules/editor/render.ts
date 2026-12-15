@@ -224,13 +224,27 @@ export function teaserSpan(words: { s: number; e: number }[], peak: number, max 
 
 /** Rendered clip with [a, b] of itself in front, joined by a short picture + sound crossfade.
  *  ad: "file.ass:fontsdir=dir" burned on the teaser only, so a required disclosure still opens the clip. */
-/** Brand end card after the clip (ForgeGUI brief: logo 3+ s plus a call to action): logo on white, text under it, silent audio, 1080x1920 30 fps like every render. */
-export function endCardArgs(input: string, output: string, image: string, text: string, sec: number, encoder: string, font: string): string[] {
-  const t = text.replace(/[\\':]/g, '');
-  const card = `[1:v]scale=1080:-2,pad=1080:1920:0:(oh-ih)/2-160:white,drawtext=fontfile='${font}':text='${t}':fontsize=92:fontcolor=black:x=(w-tw)/2:y=h/2+300,fps=30,format=yuv420p,setsar=1[c]`;
-  return ['-y', '-hide_banner', '-loglevel', 'error', '-i', input, '-loop', '1', '-t', String(sec), '-i', image, '-f', 'lavfi', '-t', String(sec), '-i', 'anullsrc=r=48000:cl=stereo',
-    '-filter_complex', `${card};[0:v]fps=30,format=yuv420p,setsar=1[m];[m][0:a][c][2:a]concat=n=2:v=1:a=1[v][a]`,
-    '-map', '[v]', '-map', '[a]', '-c:v', encoder, '-b:v', '8M', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output];
+/** Headline lines for the top of a demo clip: up to 3 lines of about 18 characters, upper case (the style of the most-viewed ForgeGUI Shorts). */
+export function headlineLines(title: string): string[] {
+  const width = Math.min(22, Math.max(16, Math.ceil(title.length / 3) + 4)); // three even lines; 22 still fits 1080 px at size 68
+  const words = title.replace(/[^\p{L}\p{N}\s,.!?'%&+-]/gu, '').trim().toUpperCase().split(/\s+/).filter(Boolean), out: string[] = [];
+  for (const w of words) if (out.length && (out[out.length - 1] + ' ' + w).length <= width) out[out.length - 1] += ' ' + w; else out.push(w);
+  return out.slice(0, 4);
+}
+
+/** Brand pass on a finished demo clip (ForgeGUI brief + Radar study): headline on top the whole clip, and for the last sec seconds
+ *  the logo badge and call to action over the final scene. Files: headline.txt and cta.txt are written by the caller (no escaping trouble). */
+export function brandArgs(input: string, output: string, o: { image: string; sec: number; dur: number; headline: boolean; font: string; encoder: string }): string[] {
+  const from = Math.max(0, o.dur - o.sec).toFixed(2), end = `enable='gte(t,${from})'`;
+  const text = (file: string, size: number, y: string, en: string) => `drawtext=fontfile='${o.font}':textfile=${file}:text_align=C:fontsize=${size}:fontcolor=white:borderw=${Math.round(size / 10)}:bordercolor=black:line_spacing=8:x=(w-tw)/2:y=${y}:${en}`;
+  const v = [
+    `[1:v]crop=iw*0.74:ih*0.40:iw*0.13:ih*0.30,scale=760:-2,pad=iw+64:ih+64:32:32:white[logo]`,
+    `[0:v]${o.headline ? `${text('headline.txt', 68, '300', `enable='lt(t,${from})'`)},` : ''}null[h]`,
+    `[h][logo]overlay=(W-w)/2:H*0.40:${end}[l]`,
+    `[l]${text('cta.txt', 80, 'h*0.40+330', end)},format=yuv420p[v]`,
+  ].join(';');
+  return ['-y', '-hide_banner', '-loglevel', 'error', '-i', input, '-loop', '1', '-i', o.image, '-filter_complex', v, '-map', '[v]', '-map', '0:a', '-shortest',
+    '-c:v', o.encoder, '-b:v', '8M', '-c:a', 'copy', '-movflags', '+faststart', output];
 }
 
 export function coldOpenArgs(input: string, output: string, [a, b]: [number, number], encoder: string, fade = 0.3, ad?: string): string[] {

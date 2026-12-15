@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { captionSpot, chatSpot, clearOfText, duckFilter, coldOpenArgs, faceTrouble, ffmpegArgs, filterGraph, jumpCutArgs, jumpCuts, parseSilence, quietMusic, speechInMusic, duckMixArgs, stackTop, teaserSpan } from './render.ts';
+import { headlineLines } from './render.ts';
 
 test('facecam layout stacks 768 + 1152 = 1920 and burns subs', () => {
   const g = filterGraph({ cam: { x: 0.75, y: 0, w: 0.25, h: 0.25 } }, 'subs.ass', '../fonts');
@@ -158,4 +159,9 @@ test('clearOfText moves captions off burned-in source text, nearest side', () =>
   const full = { scene: 'fullcam' as const, content: { x: 0.2, y: 0, w: 0.6, h: 1 }, text: [{ x: 0.3, y: 0.65, w: 0.4, h: 0.1 }] };
   assert.equal(clearOfText(full, 1300), 1142);
   assert.equal(clearOfText({ ...full, text: [{ x: 0, y: 0.65, w: 0.15, h: 0.1 }] }, 1300), 1300); // text outside the crop
+});
+
+test('demo headline keeps every word in at most 4 short lines', () => {
+  assert.deepEqual(headlineLines('Lifting the tallest building with 1,000,000 balloons'), ['LIFTING THE TALLEST', 'BUILDING WITH', '1,000,000 BALLOONS']);
+  for (const l of headlineLines('Making a basketball court 100x better with AI')) assert.ok(l.length <= 22, l);
 });
