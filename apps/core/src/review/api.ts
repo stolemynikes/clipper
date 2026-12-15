@@ -1,5 +1,6 @@
 // JSON for the dashboard (apps/dashboard). Read-only GETs; actions reuse the existing POST routes.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { agreement, agreementRows, type Suggestion } from '../modules/judge/presort.ts';
 import { aaBias, kindOf, MIN_PAIRS, proposals, score } from '../modules/practice/proposals.ts';
 import { beforeAfter, postViews } from '../modules/practice/real-views.ts';
 import { campaignOpen, loadSettings, type StreamerConfig } from '../config.ts';
@@ -48,7 +49,7 @@ function learning(db: Db) {
   const w = readLearned();
   const studies = allStreamers().filter((s) => s.campaign).flatMap((s) => { const p = readProgress(s.name); return p && !p.finished && !p.error && p.total > 0 ? [{ name: s.name, done: p.done, total: p.total }] : []; });
   return { now: readNow(), queued: jobs.filter((j) => j.status === 'queued').map((j) => j.type), running: jobs.filter((j) => j.status === 'running').map((j) => j.type),
-    kinds, weights: { n: w?.n ?? 0, need: MIN_N, label: w?.label ?? null, at: w?.at ?? null, weights: w?.weights ?? {} }, studies, skips: skipReasons(db) };
+    kinds, weights: { n: w?.n ?? 0, need: MIN_N, label: w?.label ?? null, at: w?.at ?? null, weights: w?.weights ?? {} }, studies, skips: skipReasons(db), agree: agreement(agreementRows(db)) };
 }
 
 /** Days left including the end date itself (campaignOpen treats endsAt as valid through that day). */
@@ -132,7 +133,7 @@ function review(db: Db) {
       strength: rating(moment.score, best.get(source.id) ?? 0, sig.layoutPenalty ?? 0), reasons: reasons(sig),
       warnings: (clip.compliance?.warnings ?? []) as string[], source: `${source.url}?t=${Math.floor(moment.startSec)}s`,
       platforms, captions, tag: cfg?.tag ?? null, maxSec: c?.maxSec ?? null,
-      claude: (clip.compliance?.claude ?? null) as { verdict: 'keep' | 'skip'; note: string } | null,
+      claude: (clip.compliance?.claude ?? null) as Suggestion | null, snip: (clip.compliance?.snip ?? null) as Suggestion | null,
       look: (clip.compliance?.look ?? null) as string | null, swapping: busy.has(moment.id), v: existsSync(clip.filePath) ? Math.round(statSync(clip.filePath).mtimeMs) : 0, // v: new video after a swap // platforms: only where the publisher posts
     };
   });

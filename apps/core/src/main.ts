@@ -13,7 +13,7 @@ import { watchYoutube } from './modules/watcher/youtube.ts';
 import { watchOnce } from './modules/watcher/watcher.ts';
 import { runWorker } from './queue/worker.ts';
 import { alertFailure, bark, isOff, isPaused, notifyReview } from './review/review.ts';
-import { judgeClip } from './modules/judge/judge.ts';
+import { judgeClip, presortClip } from './modules/judge/judge.ts';
 import { learnDue, learnOnce } from './modules/learner/weights.ts';
 import { startReviewServer } from './review/server.ts';
 import { titleClip } from './modules/publisher/titles.ts';
@@ -76,7 +76,7 @@ watchGames(ac.signal);
 const playing = () => !!gameRunning(); // heavy GPU/CPU loops wait while the owner plays
 // Separate loops: a review push must not wait behind hours of heavy analyze/render jobs.
 await Promise.all([
-  runWorker(db, { 'vod.analyze': (p) => analyzeVod(db, p), 'clip.render': (p) => renderClip(db, p), 'clip.title': (p) => titleClip(db, p), 'clip.judge': (p) => judgeClip(db, p), 'clip.look': (p) => renderClip(db, p) }, { ...opts, paused: () => isPaused() || playing() }),
+  runWorker(db, { 'vod.analyze': (p) => analyzeVod(db, p), 'clip.render': (p) => renderClip(db, p), 'clip.title': (p) => titleClip(db, p), 'clip.judge': (p) => judgeClip(db, p), 'clip.presort': (p) => presortClip(db, p), 'clip.look': (p) => renderClip(db, p) }, { ...opts, paused: () => isPaused() || playing() }),
   // Own loop so the Settings switch can hold study jobs queued without blocking clips.
   runWorker(db, { 'campaign.study': (p) => studyJob(p), 'study.weekly': () => weeklyShorts() }, { ...opts, paused: () => (isPaused() && !isPractice()) || isOff('study') || playing() }), // studies are analysis only: also run in practice mode
   // Practice (data/practice): old VODs judged and deleted, never reviewed. Runs while Snip is paused; live work goes first.

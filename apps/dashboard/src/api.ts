@@ -16,10 +16,12 @@ export interface Overview {
   views: number; earned: number; reviewFrom: string[]; campaigns: Campaign[]; endingSoon: Campaign[]; canJoin: number; activity: Activity[];
   earnedSeries: number[]; earnedWeek: number; viewsWeek: number; viewsPrevWeek: number; reviewIds: number[]; sites: string[];
 }
+export interface Suggestion { verdict: 'keep' | 'skip'; note: string }
+
 export interface ReviewClip {
   id: number; streamer: string; seconds: number; at: number; title: string | null; hook: string | null; strength: number;
   reasons: string[]; warnings: string[]; source: string; platforms: string[]; captions?: Record<string, string>; tag: string | null; maxSec: number | null;
-  claude: { verdict: 'keep' | 'skip'; note: string } | null; // Claude's pre-sort suggestion
+  claude: Suggestion | null; snip: Suggestion | null; // pre-sort suggestions: Claude by hand, Snip's local model
   look: 'zoom' | 'whole' | 'none' | null; swapping: boolean; v: number; // look: none = no cam scene, one layout only; null = rendered before looks were stored
 }
 
@@ -57,6 +59,7 @@ export type Learning = {
   now: { what: string; kind?: string; step: string; done: number; total: number; at: string } | null; queued: string[]; running: string[];
   kinds: LearningKind[]; weights: { n: number; need: number; label: string | null; at: string | null; weights: Record<string, number> }; studies: { name: string; done: number; total: number }[];
   skips: { streamer: string; reason: string; n: number }[];
+  agree: { who: 'snip' | 'claude'; keep: { n: number; right: number }; skip: { n: number; right: number } }[];
 };
 export const useLearning = () => useQuery({ queryKey: ['learning'], queryFn: () => get<Learning>('/api/learning'), ...live });
 export const useProposals = () => useQuery({ queryKey: ['proposals'], queryFn: () => get<Proposal[]>('/api/proposals'), ...live });

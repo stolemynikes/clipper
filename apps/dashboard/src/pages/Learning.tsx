@@ -100,6 +100,13 @@ export function Learning() {
           <Now d={data} />
           <div className="grid grid-cols-1 2xl:grid-cols-3 gap-4 content-start">{data.kinds.map((k) => <Kind key={k.kind} k={k} />)}</div>
           <Weights w={data.weights} />
+          {data.agree.length ? (
+            <section className="card flex flex-col gap-3">
+              <h2 className="text-[17px] font-semibold m-0">Do the suggestions match you?</h2>
+              <span className="text-sm text-m">How often a keep or skip suggestion matched what you chose. Auto-skip needs 90% on 100+ skips.</span>
+              {data.agree.map((a) => (['skip', 'keep'] as const).map((k) => a[k].n ? <div key={a.who + k} className="flex items-center gap-3 text-[15px]"><span className="flex-1">{a.who === 'snip' ? 'Snip' : 'Claude'} said {k}</span><span className="num text-m">{a[k].right} of {a[k].n} · {Math.round(100 * a[k].right / a[k].n)}%</span></div> : null))}
+            </section>
+          ) : null}
           {data.skips.length ? (
             <section className="card flex flex-col gap-3">
               <h2 className="text-[17px] font-semibold m-0">Why you skipped clips</h2>

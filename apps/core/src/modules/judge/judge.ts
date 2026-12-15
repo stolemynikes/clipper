@@ -18,6 +18,7 @@ import { tweaks } from '../practice/proposals.ts';
 import { keepWindow } from '../practice/practice.ts';
 import { sourceContext } from '../vod-clipper/analyze.ts';
 import { type Proposal, proposalDir, proposals, recordPair } from '../practice/proposals.ts';
+import { examples, presortPrompt, PRESORT_FORMAT, saveSuggestion } from './presort.ts';
 import { LAYOUT_PREFIX, layoutPrompt, layoutResult, layoutRules, type Rule } from './layout.ts';
 
 const log = logger('judge');
@@ -192,6 +193,27 @@ const liveWeights = () => ({ ...learnedWeights(), ...tweaks().funWeights });
 /** Bump when a prompt or judge model changes, so the learner can tell judgments apart. */
 export const JUDGE_VERSION = 4; // 2: brief content notes + transcript in the layout check. 3: footage prompts per genre. 4: learned top-vs-flop hints per kind
 
+/** Local model's keep/skip suggestion, from 6 frames, the transcript and the owner's recent decisions. */
+async function presort(db: Db, clipId: number, model: string, gpu: boolean) {
+  const clip = db.select().from(clips).where(eq(clips.id, clipId)).get();
+  if (!clip || !existsSync(clip.filePath)) return;
+  const moment = db.select().from(moments).where(eq(moments.id, clip.momentId)).get()!;
+  const { source, cfg } = sourceContext(db, moment.sourceId);
+  const dur = clip.durationSec ?? 20, sig = (moment.signals ?? {}) as Record<string, number>;
+  const prompt = presortPrompt(cfg.name, { title: clip.title, transcript: clip.transcript, seconds: Math.round(dur), viewerClips: sig.viewerClipHits ?? 0 }, examples(db, source.streamerId!));
+  const j = await askJson(model, gpu, prompt, PRESORT_FORMAT, await frames(clip.filePath, dur, 360, [0.08, 0.25, 0.42, 0.58, 0.75, 0.92].map((f) => dur * f)));
+  if (j.verdict !== 'keep' && j.verdict !== 'skip') return;
+  saveSuggestion(db, clipId, 'snip', { verdict: j.verdict, note: String(j.note ?? ''), model });
+}
+
+/** Job: pre-sort one waiting clip only (backfill for clips judged before the pre-sort existed). */
+export async function presortClip(db: Db, { clipId }: { clipId: number }) {
+  const s = loadSettings(), model = s.titles?.model ?? 'gemma4:12b';
+  const gpu = await useGpu(s.judge?.awayMin ?? 10);
+  if (gpu) stopWhisper();
+  await presort(db, clipId, model, gpu);
+}
+
 /** Job: judge one clip, store the signals on its moment, add the proven part to the score, then ask for review. */
 export async function judgeClip(db: Db, { clipId, notify = true, retest }: { clipId: number; notify?: boolean; retest?: boolean }) {
   const clip = db.select().from(clips).where(eq(clips.id, clipId)).get();
@@ -231,6 +253,9 @@ export async function judgeClip(db: Db, { clipId, notify = true, retest }: { cli
       const l = await askLayout(model, gpu, layoutRules(cfg.campaign), await frames(clip.filePath, clip.durationSec ?? 20, 540), clip.transcript ?? '', footage);
       fun.layoutPenalty = l.penalty; layoutWarnings = l.warnings;
       if (l.warnings.length) why.push(`layout -${l.penalty}: ${l.warnings.join('; ')}`);
+    }
+    if (clip.status === 'pending_review') { // Snip's keep/skip suggestion for the review page
+      try { await presort(db, clipId, model, gpu); } catch (e) { log.warn(`clip ${clipId}: pre-sort failed: ${(e as Error).message}`); }
     }
     if (clip.status === 'practice') {
       try { const r = await judgePair(model, gpu, clipId, dirname(clip.filePath), clip.durationSec ?? 20, clip.transcript ?? ''); if (r) why.push(`pair ${r}`); }
