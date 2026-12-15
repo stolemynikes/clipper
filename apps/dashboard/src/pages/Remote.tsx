@@ -8,6 +8,7 @@ const H = { 'x-clipper': '1' }; // the server refuses /api/remote without it, GE
 /** Needs you: the CR Chrome tab live on the phone. Tap the picture to click, type below; the bot never does captchas or logins itself. */
 export function Remote() {
   const [tabs, setTabs] = useState<Tab[] | null>(null), [id, setId] = useState(''), [img, setImg] = useState(''), [text, setText] = useState('');
+  const [full, setFull] = useState(false), view = useRef<number[] | undefined>(undefined);
   const toast = useToast(), busy = useRef(false), drag = useRef<{ t0: number; path: number[][] } | null>(null);
 
   useEffect(() => {
@@ -21,14 +22,14 @@ export function Remote() {
     const tick = async () => {
       if (!alive || busy.current || document.hidden) return;
       busy.current = true;
-      try { const r = await fetch(`/api/remote/${id}/shot`, { headers: H, cache: 'no-store' }); if (r.ok && alive) { const u = URL.createObjectURL(await r.blob()); setImg(u); if (url) URL.revokeObjectURL(url); url = u; } }
+      try { const r = await fetch(`/api/remote/${id}/shot${full ? '?full=1' : ''}`, { headers: H, cache: 'no-store' }); if (r.ok && alive) { const v = r.headers.get('x-view'); view.current = v ? v.split(',').map(Number) : undefined; const u = URL.createObjectURL(await r.blob()); setImg(u); if (url) URL.revokeObjectURL(url); url = u; } }
       catch { /* next tick tries again */ } finally { busy.current = false; }
     };
     tick(); const t = setInterval(tick, 500);
     return () => { alive = false; clearInterval(t); if (url) URL.revokeObjectURL(url); };
-  }, [id]);
+  }, [id, full]);
 
-  const send = (e: object) => post(`/api/remote/${id}/input`, e).catch((err) => toast({ text: `That did not reach the browser: ${(err as Error).message}`, tone: 'down' }));
+  const send = (e: object) => post(`/api/remote/${id}/input`, { ...e, view: view.current }).catch((err) => toast({ text: `That did not reach the browser: ${(err as Error).message}`, tone: 'down' }));
   // One finger: a short touch is a tap, a move is a drag (slider captchas), replayed with the finger's own timing.
   const at = (ev: React.PointerEvent<HTMLImageElement>) => {
     const r = ev.currentTarget.getBoundingClientRect(), d = drag.current!;
@@ -48,6 +49,7 @@ export function Remote() {
   return (
     <Page title="Needs you" right={tabs.length > 1 ? <select className="btn" aria-label="Browser tab" value={id} onChange={(e) => setId(e.target.value)}>{tabs.map((t) => <option key={t.id} value={t.id}>{t.title || t.url}</option>)}</select> : null}>
       <div className="flex flex-col gap-3 min-h-0 flex-1">
+        <label className="flex items-center gap-2 text-sm min-h-11"><input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} className="w-5 h-5" />Show the whole page (a captcha is zoomed in by itself)</label>
         <p className="text-m text-sm">Tap the picture to click, drag on it to slide. Type below to send text. Solve the captcha or log in yourself; Snip goes on after.</p>
         <div className="card !p-0 overflow-auto min-h-0 flex-1 flex items-start justify-center bg-black">
           {img ? <img src={img} alt="Live view of the browser tab" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; }} className="w-full h-auto cursor-pointer select-none touch-none" draggable={false} /> : <span className="p-6 text-m">Loading…</span>}

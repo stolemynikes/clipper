@@ -20,6 +20,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I drops the script dir; these are our own files
+from needs_you import wait_if_captcha  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 PROFILE = ROOT / "data" / "cr-chrome"
 LOCK = ROOT / "data" / "cr-chrome.lock"
@@ -84,6 +87,7 @@ def with_page(fn, host: str = "contentrewards.com", home: str = HOME):
             except Exception:
                 pass
             try:
+                wait_if_captcha(page)
                 return fn(page)
             finally:
                 if sys.argv[1:2] != ["open"]:  # owner's wish: the CR Chrome closes when a run is done; "open" (to log in) keeps it
@@ -112,6 +116,7 @@ def move_to(page, x: float, y: float) -> None:
 
 def human_click(page, el, timeout: int = 15_000) -> None:
     """Scrolls el into view, glides the pointer to a random spot inside it, hovers a moment, then clicks."""
+    wait_if_captcha(page)  # every bot clicks through here: a captcha waits for the owner instead of failing the run
     el.scroll_into_view_if_needed(timeout=timeout)
     box = el.bounding_box(timeout=timeout)
     if not box:

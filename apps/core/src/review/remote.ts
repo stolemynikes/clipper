@@ -2,6 +2,7 @@
 // e.g. a captcha or a login the bot must never do itself. Only reachable on the review server (Tailscale-only).
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { body } from './setup.ts';
+import { bark, reviewUrl } from './review.ts';
 
 // The CR Chrome (9333) and each account's Chrome (9340 + account id); never 9222 (wn-watcher's browser).
 // shortcut: account ids above 59 get no port in this range, widen it when there are that many accounts.
@@ -34,12 +35,17 @@ async function cdp(id: string, calls: [string, any?][]): Promise<any> {
   } finally { ws.close(); }
 }
 
+let lastPush = 0; // one push per two minutes, also when several bots get stuck at once
+
 const KEYS: Record<string, [string, number]> = { Enter: ['\r', 13], Backspace: ['', 8], Tab: ['', 9], Escape: ['', 27] };
 
-/** Turns a phone input event into CDP calls. x/y are fractions of the visible page, so the phone's size does not matter. */
+/** Turns a phone input event into CDP calls. x/y are fractions of the picture the phone saw (e.view: that picture's
+ * [x, y, w, h] in the page's viewport, e.g. zoomed on a captcha), so the phone's size does not matter. */
 export function inputCalls(e: any, w: number, h: number): [string, object][] {
+  const [vx, vy, vw, vh] = Array.isArray(e.view) && e.view.length === 4 ? e.view.map(Number) : [0, 0, w, h];
+  const px = (fx: unknown, fy: unknown) => [Math.round(vx + Number(fx) * vw), Math.round(vy + Number(fy) * vh)];
   if (e.type === 'drag') { // slider captchas: replay the finger's own path and timing, held down the whole way
-    const path = (Array.isArray(e.path) ? e.path : []).slice(0, 300).map(([x, y, t]: number[]) => [Math.round(Number(x) * w), Math.round(Number(y) * h), Math.max(0, Number(t) || 0)]);
+    const path = (Array.isArray(e.path) ? e.path : []).slice(0, 300).map(([x, y, t]: number[]) => [...px(x, y), Math.max(0, Number(t) || 0)]);
     if (path.length < 2 || path.some(([x, y]: number[]) => !(x >= 0 && x <= w && y >= 0 && y <= h))) throw new Error('drag outside the page');
     const at = (type: string, [x, y]: number[]) => ['Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }] as [string, object];
     const calls: [string, object][] = [['Input.dispatchMouseEvent', { type: 'mouseMoved', x: path[0][0], y: path[0][1] }], at('mousePressed', path[0])];
@@ -47,7 +53,7 @@ export function inputCalls(e: any, w: number, h: number): [string, object][] {
     return [...calls, at('mouseReleased', path[path.length - 1])];
   }
   if (e.type === 'tap') {
-    const x = Math.round(Number(e.x) * w), y = Math.round(Number(e.y) * h);
+    const [x, y] = px(e.x, e.y);
     if (!(x >= 0 && x <= w && y >= 0 && y <= h)) throw new Error('tap outside the page');
     const m = { x, y, button: 'left', clickCount: 1 };
     return [['Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }], ['Input.dispatchMouseEvent', { type: 'mousePressed', ...m }], ['Input.dispatchMouseEvent', { type: 'mouseReleased', ...m }]];
@@ -61,6 +67,17 @@ export function inputCalls(e: any, w: number, h: number): [string, object][] {
   throw new Error('unknown input');
 }
 
+// The biggest visible captcha frame or box in the viewport (same test as workers/needs_you.py), padded; null when none.
+const CAPTCHA = `(() => {
+  const ok = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width >= 150 && r.height >= 120 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.1; };
+  const els = [...document.querySelectorAll('iframe')].filter((f) => /captcha|challenges\\.cloudflare|arkoselabs|funcaptcha/i.test(f.src))
+    .concat([...document.querySelectorAll('[id*="captcha" i], [class*="captcha" i]')]).filter(ok);
+  if (!els.length) return null;
+  const r = els.map((e) => e.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height)[0], p = 40;
+  const x = Math.max(0, r.left - p), y = Math.max(0, r.top - p);
+  return [x, y, Math.min(innerWidth, r.right + p) - x, Math.min(innerHeight, r.bottom + p) - y, scrollX, scrollY];
+})()`;
+
 const size = async (id: string) => {
   const v = (await cdp(id, [['Page.getLayoutMetrics']])).cssVisualViewport;
   return { w: v.clientWidth as number, h: v.clientHeight as number };
@@ -71,6 +88,11 @@ export async function remoteRoute(req: IncomingMessage, res: ServerResponse, url
   if (!url.pathname.startsWith('/api/remote')) return false;
   if (req.headers['x-clipper'] !== '1') return res.writeHead(404).end(), true;
   const fail = (e: unknown) => res.writeHead(409, { 'content-type': 'text/plain; charset=utf-8' }).end(String((e as Error).message ?? e).slice(0, 200));
+  if (req.method === 'POST' && url.pathname === '/api/remote/needs') { // a bot hit a captcha (workers/needs_you.py)
+    const why = String((await body(req)).why ?? 'A browser bot is stuck.').slice(0, 200);
+    if (Date.now() - lastPush > 120_000) { lastPush = Date.now(); await bark('Snip needs you', why, { url: `${reviewUrl()}/app/#/remote`, level: 'timeSensitive' }).catch(() => {}); }
+    return res.writeHead(204).end(), true;
+  }
   if (req.method === 'GET' && url.pathname === '/api/remote/tabs') {
     const list = (await tabs()).map(({ id, title, url }) => ({ id, title, url }));
     return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(list)), true;
@@ -79,8 +101,11 @@ export async function remoteRoute(req: IncomingMessage, res: ServerResponse, url
   if (!m) return res.writeHead(404).end(), true;
   try {
     if (req.method === 'GET' && m[2] === 'shot') {
-      const { data } = await cdp(m[1], [['Page.captureScreenshot', { format: 'jpeg', quality: 55 }]]);
-      return res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' }).end(Buffer.from(data, 'base64')), true;
+      // A captcha fills the phone screen instead of being a speck in a 2560-wide page; ?full=1 shows the whole tab.
+      const c = url.searchParams.has('full') ? null : (await cdp(m[1], [['Runtime.evaluate', { expression: CAPTCHA, returnByValue: true }]])).result?.value as number[] | null;
+      const { data } = await cdp(m[1], [['Page.captureScreenshot', { format: 'jpeg', quality: 55, ...(c && { clip: { x: c[0] + c[4], y: c[1] + c[5], width: c[2], height: c[3], scale: 1 } }) }]]);
+      const view = c ? c.slice(0, 4).map(Math.round).join(',') : '';
+      return res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-view': view }).end(Buffer.from(data, 'base64')), true;
     }
     if (req.method === 'POST' && m[2] === 'input') {
       const { w, h } = await size(m[1]);
