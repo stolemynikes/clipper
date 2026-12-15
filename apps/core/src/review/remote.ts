@@ -52,6 +52,15 @@ export function inputCalls(e: any, w: number, h: number): [string, object][] {
     for (let i = 1; i < path.length; i++) calls.push(['wait', { ms: Math.min(200, Math.max(0, path[i][2] - path[i - 1][2])) }], at('mouseMoved', path[i]));
     return [...calls, at('mouseReleased', path[path.length - 1])];
   }
+  // Live drag from the phone: press, batches of moves (with the finger's timing), release.
+  const btn = (type: string, [x, y]: number[]) => ['Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }] as [string, object];
+  const inside = ([x, y]: number[]) => { if (!(x >= 0 && x <= w && y >= 0 && y <= h)) throw new Error('outside the page'); return [x, y]; };
+  if (e.type === 'press') { const p = inside(px(e.x, e.y)); return [['Input.dispatchMouseEvent', { type: 'mouseMoved', x: p[0], y: p[1] }], btn('mousePressed', p)]; }
+  if (e.type === 'release') return [btn('mouseReleased', inside(px(e.x, e.y)))];
+  if (e.type === 'move') {
+    const pts = (Array.isArray(e.path) ? e.path : []).slice(0, 100).map(([x, y, t]: number[]) => [...inside(px(x, y)), Number(t) || 0]);
+    return pts.flatMap((p: number[], i: number) => [...(i ? [['wait', { ms: Math.min(100, Math.max(0, p[2] - pts[i - 1][2])) }] as [string, object]] : []), btn('mouseMoved', p)]);
+  }
   if (e.type === 'tap') {
     const [x, y] = px(e.x, e.y);
     if (!(x >= 0 && x <= w && y >= 0 && y <= h)) throw new Error('tap outside the page');

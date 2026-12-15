@@ -11,7 +11,7 @@ const site = (u: string) => { try { const h = new URL(u).hostname.replace(/^www\
 export function Remote() {
   const [tabs, setTabs] = useState<Tab[] | null>(null), [id, setId] = useState(''), [img, setImg] = useState(''), [text, setText] = useState('');
   const [zoom, setZoom] = useState(1), [panning, setPanning] = useState(false), [full, setFull] = useState(false), view = useRef<number[] | undefined>(undefined);
-  const toast = useToast(), busy = useRef(false), drag = useRef<{ t0: number; path: number[][] } | null>(null);
+  const toast = useToast(), busy = useRef(false), drag = useRef<{ t0: number; view?: number[]; pending: number[][]; timer: number } | null>(null), queue = useRef(Promise.resolve());
 
   useEffect(() => {
     const load = () => fetch('/api/remote/tabs', { headers: H }).then((r) => r.json()).then((t: Tab[]) => { setTabs(t); setId((cur) => t.find((x) => x.captcha && x.id !== cur && !t.find((y) => y.id === cur)?.captcha)?.id ?? (t.some((x) => x.id === cur) ? cur : t[0]?.id ?? '')); }).catch(() => setTabs([]));
@@ -27,23 +27,31 @@ export function Remote() {
       try { const r = await fetch(`/api/remote/${id}/shot${full ? '?full=1' : ''}`, { headers: H, cache: 'no-store' }); if (r.ok && alive) { const v = r.headers.get('x-view'); view.current = v ? v.split(',').map(Number) : undefined; const u = URL.createObjectURL(await r.blob()); setImg(u); if (url) URL.revokeObjectURL(url); url = u; } }
       catch { /* next tick tries again */ } finally { busy.current = false; }
     };
-    tick(); const t = setInterval(tick, 500);
+    tick(); const t = setInterval(tick, 250); // fast enough to watch the slider follow the finger
     return () => { alive = false; clearInterval(t); if (url) URL.revokeObjectURL(url); };
   }, [id, full]);
 
-  const send = (e: object) => post(`/api/remote/${id}/input`, { ...e, view: view.current }).catch((err) => toast({ text: `That did not reach the browser: ${(err as Error).message}`, tone: 'down' }));
-  // One finger: a short touch is a tap, a move is a drag (slider captchas), replayed with the finger's own timing.
-  const at = (ev: React.PointerEvent<HTMLImageElement>) => {
-    const r = ev.currentTarget.getBoundingClientRect(), d = drag.current!;
-    return [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)), Math.round(ev.timeStamp - d.t0)];
+  // In order, one at a time: a release must never overtake the moves before it.
+  const send = (e: object, v = view.current) => (queue.current = queue.current.then(() => post(`/api/remote/${id}/input`, { ...e, view: v })
+    .catch((err) => toast({ text: `That did not reach the browser: ${(err as Error).message}`, tone: 'down' }))));
+  // Live, like a real mouse: the button goes down at the touch, moves stream every ~60 ms while the finger slides
+  // (the page follows along), and it comes up at release. A touch without a slide is a plain click.
+  const at = (ev: React.PointerEvent<HTMLImageElement>, t0 = drag.current?.t0 ?? ev.timeStamp) => {
+    const r = ev.currentTarget.getBoundingClientRect();
+    return [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)), Math.round(ev.timeStamp - t0)];
   };
-  const down = (ev: React.PointerEvent<HTMLImageElement>) => { ev.currentTarget.setPointerCapture(ev.pointerId); drag.current = { t0: ev.timeStamp, path: [] }; drag.current.path.push(at(ev)); };
-  const move = (ev: React.PointerEvent<HTMLImageElement>) => { const d = drag.current; if (d && ev.timeStamp - d.t0 - d.path[d.path.length - 1][2] >= 16) d.path.push(at(ev)); };
+  const flush = () => { const d = drag.current; if (d?.pending.length) send({ type: 'move', path: d.pending.splice(0) }, d.view); };
+  const down = (ev: React.PointerEvent<HTMLImageElement>) => {
+    ev.preventDefault(); ev.currentTarget.setPointerCapture(ev.pointerId);
+    const [x, y] = at(ev, ev.timeStamp);
+    drag.current = { t0: ev.timeStamp, view: view.current, pending: [], timer: window.setInterval(flush, 60) }; // the picture's crop can change mid-drag: keep the one touched
+    send({ type: 'press', x, y }, drag.current.view);
+  };
+  const move = (ev: React.PointerEvent<HTMLImageElement>) => { const d = drag.current; if (d && ev.timeStamp - d.t0 - (d.pending.at(-1)?.[2] ?? 0) >= 16) d.pending.push(at(ev)); };
   const up = (ev: React.PointerEvent<HTMLImageElement>) => {
-    const d = drag.current; if (!d) return; drag.current = null; d.path.push(at(ev));
-    const r = ev.currentTarget.getBoundingClientRect(), [x0, y0] = d.path[0], [x1, y1] = d.path[d.path.length - 1];
-    const far = Math.hypot((x1 - x0) * r.width, (y1 - y0) * r.height) > 8;
-    send(far ? { type: 'drag', path: d.path.length > 300 ? [...d.path.filter((_, i) => i % Math.ceil(d.path.length / 299) === 0), d.path[d.path.length - 1]] : d.path } : { type: 'tap', x: x0, y: y0 });
+    const d = drag.current; if (!d) return;
+    clearInterval(d.timer); d.pending.push(at(ev)); flush(); drag.current = null;
+    const [x, y] = at(ev, d.t0); send({ type: 'release', x, y }, d.view);
   };
 
   if (tabs === null) return <Page title="Needs you"><div className="card flex flex-1"><Empty icon="clock" title="Looking for the browser…" text="" /></div></Page>;
@@ -68,7 +76,7 @@ export function Remote() {
           {zoom > 1 ? <div className="segs" role="group" aria-label="Finger">{[false, true].map((m) => <button key={String(m)} className="seg min-h-11" aria-pressed={panning === m} onClick={() => setPanning(m)}>{m ? 'Move picture' : 'Click page'}</button>)}</div> : null}
         </div>
         <div className="card !p-0 overflow-auto max-h-[70vh] bg-black">
-          {img ? <img src={img} alt="Live view of the browser tab" style={{ width: `${zoom * 100}%`, maxWidth: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }} onContextMenu={(e) => e.preventDefault()} onPointerDown={panning ? undefined : down} onPointerMove={panning ? undefined : move} onPointerUp={panning ? undefined : up} onPointerCancel={() => { drag.current = null; }} className={`block h-auto select-none ${panning ? 'touch-auto cursor-grab' : 'touch-none cursor-pointer'}`} draggable={false} /> : <span className="block p-6 text-m">Loading…</span>}
+          {img ? <img src={img} alt="Live view of the browser tab" style={{ width: `${zoom * 100}%`, maxWidth: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }} onContextMenu={(e) => e.preventDefault()} onPointerDown={panning ? undefined : down} onPointerMove={panning ? undefined : move} onPointerUp={panning ? undefined : up} onPointerCancel={up} className={`block h-auto select-none ${panning ? 'touch-auto cursor-grab' : 'touch-none cursor-pointer'}`} draggable={false} /> : <span className="block p-6 text-m">Loading…</span>}
         </div>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text) send({ type: 'text', text }).then(() => setText('')); }}>
           <input className="flex-1 min-w-0 rounded-[12px] bg-s border border-line px-4 min-h-12" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type into the page" aria-label="Text to type" autoComplete="off" />
