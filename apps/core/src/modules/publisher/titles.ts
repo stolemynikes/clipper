@@ -80,7 +80,7 @@ ${transcript.slice(0, 2000)}
 
 Return JSON with:
 - "moment": one plain sentence: what visibly happens or gets built, from first to last frame.
-- "title": 30-60 characters. Say plainly what happens and its result, like "Lifting the tallest building with 1,000,000 balloons" or "Building a basketball court 100x bigger". Use the real numbers shown on screen (counters, scores, multipliers) from the LAST frames, exactly. No CAPS words, no hype words (crazy, insane, unreal, bold, wild), no "...", no emoji, no hashtags.
+- "title": 30-60 characters. Say plainly what happens and its result, like "Lifting the tallest building with 1,000,000 balloons" or "Building a basketball court 100x bigger". Use a number only when it is the point of the clip (the goal or the result, like a counter going to 1,000,000 or a "100x" request), copied exactly from the screen; never add a score or percentage just to have a number, never "to reach a score of". Say what is built or changed, not the colours. Start with a capital letter. No CAPS words, no hype words (crazy, insane, unreal, bold, wild), no "...", no emoji, no hashtags.
 - "hook": max 6 words shown on screen in the first second: the goal or challenge, e.g. "Can 1,000,000 balloons lift it?".`;
 }
 
