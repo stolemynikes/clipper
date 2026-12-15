@@ -21,6 +21,10 @@ test('post text carries disclosure and tag on every platform', () => {
   assert.equal(postText('youtube', { ...o, title: 'x'.repeat(150) }).title.length, 100);
   assert.equal(postText('tiktok', { ...o, hashtags: ['#CLIX', '#ClixClips'] }).title, 'He hit the shot #ad @Clix #CLIX #ClixClips #fyp'); // campaign hashtags required, no duplicates
   assert.doesNotMatch(postText('tiktok', { ...o, disclosure: null }).title, /#ad/);
+  // ForgeGUI brief: #forgeguipartner first, then #robloxdev #roblox, #ad right after them (still in the first line)
+  const fg = { title: 'Lifting a building with 1,000,000 balloons', streamer: 'bloxclips', tag: '', disclosure: '#ad', hashtags: ['#forgeguipartner', '#robloxdev', '#roblox'], tagsFirst: true };
+  assert.equal(postText('tiktok', fg).title, 'Lifting a building with 1,000,000 balloons #forgeguipartner #robloxdev #roblox #ad #bloxclips #fyp');
+  assert.equal(postText('youtube', fg).description, '#forgeguipartner #robloxdev #roblox #ad\n\n#bloxclips #shorts');
 });
 
 test('daily limit moves the post to tomorrow 10:00', () => {

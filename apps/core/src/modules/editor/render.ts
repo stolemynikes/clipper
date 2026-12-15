@@ -224,6 +224,15 @@ export function teaserSpan(words: { s: number; e: number }[], peak: number, max 
 
 /** Rendered clip with [a, b] of itself in front, joined by a short picture + sound crossfade.
  *  ad: "file.ass:fontsdir=dir" burned on the teaser only, so a required disclosure still opens the clip. */
+/** Brand end card after the clip (ForgeGUI brief: logo 3+ s plus a call to action): logo on white, text under it, silent audio, 1080x1920 30 fps like every render. */
+export function endCardArgs(input: string, output: string, image: string, text: string, sec: number, encoder: string, font: string): string[] {
+  const t = text.replace(/[\\':]/g, '');
+  const card = `[1:v]scale=1080:-2,pad=1080:1920:0:(oh-ih)/2-160:white,drawtext=fontfile='${font}':text='${t}':fontsize=92:fontcolor=black:x=(w-tw)/2:y=h/2+300,fps=30,format=yuv420p,setsar=1[c]`;
+  return ['-y', '-hide_banner', '-loglevel', 'error', '-i', input, '-loop', '1', '-t', String(sec), '-i', image, '-f', 'lavfi', '-t', String(sec), '-i', 'anullsrc=r=48000:cl=stereo',
+    '-filter_complex', `${card};[0:v]fps=30,format=yuv420p,setsar=1[m];[m][0:a][c][2:a]concat=n=2:v=1:a=1[v][a]`,
+    '-map', '[v]', '-map', '[a]', '-c:v', encoder, '-b:v', '8M', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output];
+}
+
 export function coldOpenArgs(input: string, output: string, [a, b]: [number, number], encoder: string, fade = 0.3, ad?: string): string[] {
   const g = `[0:v]split[v0][v1];[v0]trim=${a}:${b},setpts=PTS-STARTPTS${ad ? `,ass=${ad}` : ''}[t];[v1]setpts=PTS-STARTPTS[m];`
     + `[t][m]xfade=transition=fade:duration=${fade}:offset=${+(b - a - fade).toFixed(2)},format=yuv420p[v];`

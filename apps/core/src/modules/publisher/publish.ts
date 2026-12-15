@@ -39,8 +39,9 @@ const xPost = (title: string, tags: string) => {
 };
 
 /** Per-platform text: YouTube has a 100-char title plus description, TikTok one caption. */
-export function postText(platform: AccountPlatform, o: { title: string; streamer: string; tag: string; disclosure: string | null; extra?: string[]; hashtags?: string[]; source?: string; quote?: string }) {
-  const req = [...new Map([o.disclosure, o.tag, `#${o.streamer.replace(/\W/g, '')}`, ...(o.hashtags ?? []), platform === 'youtube' ? '#shorts' : platform === 'instagram' ? '#reels' : platform === 'x' ? '' : '#fyp'].filter(Boolean).map((h) => [String(h).toLowerCase(), h])).values()] as string[]; // campaign hashtags are required; one copy each
+export function postText(platform: AccountPlatform, o: { title: string; streamer: string; tag: string; disclosure: string | null; extra?: string[]; hashtags?: string[]; source?: string; quote?: string; tagsFirst?: boolean }) {
+  // tagsFirst: the brief's own hashtags open the tag list in its order (ForgeGUI: #forgeguipartner must be first or the video is rejected); #ad follows right after them
+  const req = [...new Map([...(o.tagsFirst ? o.hashtags ?? [] : []), o.disclosure, o.tag, `#${o.streamer.replace(/\W/g, '')}`, ...(o.hashtags ?? []), platform === 'youtube' ? '#shorts' : platform === 'instagram' ? '#reels' : platform === 'x' ? '' : '#fyp'].filter(Boolean).map((h) => [String(h).toLowerCase(), h])).values()] as string[]; // campaign hashtags are required; one copy each
   // Extra tags (campaign study, base, kind study) go last, at most 3. Cap counts #hashtags only (@mentions are free): Instagram 5, YouTube ignores all past 15.
   // Over the cap, #reels and the #streamer tag go first; #ad and the campaign's own hashtags never.
   const cap = platform === 'instagram' ? 5 : platform === 'x' ? 3 : 15, isHash = (h: string) => h.startsWith('#');
@@ -50,7 +51,7 @@ export function postText(platform: AccountPlatform, o: { title: string; streamer
   const tags = [...req, ...extra.slice(0, Math.max(0, Math.min(3, cap - req.filter(isHash).length)))].join(' ');
   return platform === 'youtube'
     // #ad opens the description (CR FTC Terms 4.3(b): at or near the top, not behind "more"); quote = real words from the clip, never made up
-    ? { title: o.title.slice(0, 100), description: [o.disclosure, o.quote && `"${o.quote}"`, o.source && `Clip from: ${o.source}`, tags.split(' ').filter((h) => h !== o.disclosure).join(' ')].filter(Boolean).join('\n\n') }
+    ? { title: o.title.slice(0, 100), description: [o.tagsFirst ? [...(o.hashtags ?? []), o.disclosure].filter(Boolean).join(' ') : o.disclosure, o.quote && `"${o.quote}"`, o.source && `Clip from: ${o.source}`, tags.split(' ').filter((h) => h !== o.disclosure && !(o.tagsFirst && o.hashtags?.includes(h))).join(' ')].filter(Boolean).join('\n\n') }
     : platform === 'x' ? { title: xPost(o.title, tags), description: '' }
     : { title: `${o.title} ${tags}`.slice(0, 2200), description: '' };
 }
@@ -155,7 +156,7 @@ export function clipText(clip: { title: string | null; transcript: string | null
   const paid = needsDisclosure(cfg.campaign, settings.clip.disclosure), tw = tweaks(undefined, kindFor(cfg));
   const title = clip.title ?? fallbackTitle(clip.transcript, cfg.name), quote = fallbackTitle(clip.transcript, '');
   const text = postText(platform, { source: tw.descSource ? streamUrl(cfg) : undefined, quote: quote.length > 12 && quote !== title ? quote : undefined,
-    title, streamer: cfg.name, tag: cfg.tag, disclosure: paid && settings.clip.disclosureInText ? settings.clip.disclosureText : null, extra: [...(tw.campaignTags?.[cfg.name] ?? []), ...baseTags(cfg), ...(tw.hashtags ?? [])], hashtags: (Array.isArray(rules?.hashtags) ? rules.hashtags : []).map(String) }); // CR FTC page: written #ad plus the paid-promotion toggle
+    title, streamer: cfg.name, tag: cfg.tag, disclosure: paid && settings.clip.disclosureInText ? settings.clip.disclosureText : null, extra: [...(tw.campaignTags?.[cfg.name] ?? []), ...baseTags(cfg), ...(tw.hashtags ?? [])], hashtags: (Array.isArray(rules?.hashtags) ? rules.hashtags : []).map(String), tagsFirst: rules?.hashtagsFirst === true }); // CR FTC page: written #ad plus the paid-promotion toggle
   return { paid, text };
 }
 
@@ -300,7 +301,8 @@ export async function publishClip(db: Db, { clipId, accountId }: { clipId: numbe
   const now = new Date();
   const today = new Date(now); today.setHours(0, 0, 0, 0);
   const done = db.select().from(posts).where(and(eq(posts.accountId, accountId), gte(posts.postedAt, today))).all().length;
-  if (done >= settings.limits.maxPostsPerAccountPerDay) {
+  const perDay = Math.min(settings.limits.maxPostsPerAccountPerDay, Number(cfg.campaign?.rules?.maxPerDay) || Infinity); // brief cap (ForgeGUI: 3 a day per account)
+  if (done >= perDay) {
     enqueue(db, 'clip.publish', { clipId, accountId }, { runAt: postTime(db, accountId, cfg, nextDay(now)) });
     return log.info(`account ${accountId} hit its daily limit, clip ${clipId} moved to tomorrow`);
   }
