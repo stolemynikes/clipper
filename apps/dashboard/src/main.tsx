@@ -12,6 +12,7 @@ import { Settings } from './pages/Settings.tsx';
 import { Learning } from './pages/Learning.tsx';
 import { Proposals } from './pages/Proposals.tsx';
 import { Discover } from './pages/Discover.tsx';
+import { Remote } from './pages/Remote.tsx';
 import { Accounts, Earnings, History } from './pages/Money.tsx';
 import './index.css';
 
@@ -33,7 +34,7 @@ const NAV: [string, string, string, string?][] = [
   ['/learning', 'Training', 'up', 'Learning'],
   ['/proposals', 'Proposals', 'smile'],
 ];
-const BOTTOM: [string, string, string][] = [['/accounts', 'Accounts', 'user'], ['/settings', 'Settings', 'gear']];
+const BOTTOM: [string, string, string][] = [['/remote', 'Needs you', 'alert'], ['/accounts', 'Accounts', 'user'], ['/settings', 'Settings', 'gear']];
 
 function Side({ route }: { route: string }) {
   const { data } = useOverview(), { data: learn } = useLearning();
@@ -110,6 +111,7 @@ function App() {
     : route === '/settings' ? <Settings />
     : route === '/learning' ? <Learning />
     : route === '/proposals' ? <Proposals />
+    : route === '/remote' ? <Remote />
     : route === '/more' ? <More />
     : <Later what={route.slice(1)} />;
   return (

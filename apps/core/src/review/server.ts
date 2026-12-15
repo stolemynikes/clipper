@@ -12,6 +12,7 @@ import { posts } from '../db/schema.ts';
 import { and, eq } from 'drizzle-orm';
 import { campaignsRoute } from './campaigns.ts';
 import { apiRoute } from './api.ts';
+import { remoteRoute } from './remote.ts';
 import { saveSetting } from './settings.ts';
 import { CSS, esc } from './style.ts';
 import { bestScores, decide, getClip, rating, pendingClips, type ReviewRow, setOff, setPaused, status, swapLook, type Toggle } from './review.ts';
@@ -180,6 +181,7 @@ export function startReviewServer(db: Db) {
     try {
       const url = new URL(req.url ?? '/', 'http://x');
       if (/^\/(setup|connect|oauth)(\/|$)/.test(url.pathname) && await setupRoute(db, req, res, url)) return;
+      if (await remoteRoute(req, res, url)) return;
       if (url.pathname.startsWith('/api/') && apiRoute(db, req, res, url)) return;
       if (/^\/campaigns(\/|$)/.test(url.pathname) && await campaignsRoute(db, req, res, url)) return;
       route(db, req, res);
