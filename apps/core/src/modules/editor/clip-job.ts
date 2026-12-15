@@ -20,7 +20,7 @@ import { findDuplicate } from '../compliance/duplicate.ts';
 import { accountStats } from '../../review/setup.ts';
 import { captionSpot, chatSpot, clearOfText, coldOpenArgs, jumpCutArgs, jumpCuts, parseSilence, SILENCE_AF, duckFilter, faceTrouble, ffmpegArgs, filterGraph, followPath, hookSpot, type Layout, quietMusic, speechInMusic, duckMixArgs, type Rect, stackTop, teaserSpan } from './render.ts';
 import { buildAss, type Word } from './subtitles.ts';
-import { fewWords, makeTitle, songContext, takenTitles } from '../publisher/titles.ts';
+import { briefOf, fewWords, makeTitle, songContext, takenTitles } from '../publisher/titles.ts';
 import { frames } from '../judge/judge.ts';
 import { pickStyle, styleStats } from '../learner/title-style.ts';
 import { transcribe } from './whisper.ts';
@@ -304,7 +304,7 @@ export async function renderClip(db: Db, { momentId, practice, retest, proof, re
   const calm = matchChat(t.words, chatLines).map((c) => ({ ...c, s: Math.max(0, c.s - lead), e: Math.min(c.e, cut) - lead })).filter((c) => c.e > 0.5 && c.s < durationSec); // burst off: only reacted-to cards
 
   const genre = isFootage(cfg) && cfg.genre ? GENRES[cfg.genre] : undefined;
-  const title = look ? (prev?.hook || prev?.title ? { title: prev.title ?? '', hook: prev.hook ?? '', style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(song ? songContext(source.url, cfg, transcript, soundFacts((await loudness(src, 1).catch(() => [])).slice(Math.floor(lead), Math.ceil(cut)))) : transcript, cfg.name, pickStyle(styleStats(db)), kind, song || fewWords(transcript) ? await frames(src, cut - lead, 360, [0.2, 0.5, 0.8].map((f) => lead + (cut - lead) * f)).catch(() => []) : [], takenTitles(db, source.streamerId, prev?.id)); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
+  const title = look ? (prev?.hook || prev?.title ? { title: prev.title ?? '', hook: prev.hook ?? '', style: prev.titleStyle } : null) : old || proof ? null : await makeTitle(song ? songContext(source.url, cfg, transcript, soundFacts((await loudness(src, 1).catch(() => [])).slice(Math.floor(lead), Math.ceil(cut)))) : transcript, cfg.name, pickStyle(styleStats(db)), kind, song || fewWords(transcript) ? await frames(src, cut - lead, 360, [0.2, 0.5, 0.8].map((f) => lead + (cut - lead) * f)).catch(() => []) : [], takenTitles(db, source.streamerId, prev?.id), briefOf(cfg)); // A/B test, leans to the winner once clear. Hook not burned in: owner wants it as cover/thumbnail instead.
   if (hook && title) title.hook = hook;
   const sfx = (music?.sfx ?? []).map(([a, b, w]) => [a - lead, b - lead, w] as [number, number, string]).filter(([a]) => a >= 0);
   // A flagged stem ducks the whole window: per-frame stem spans miss frames between runs (moment 965 kept a loud song at 4-6 s).

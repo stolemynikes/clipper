@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { and, desc, eq, isNotNull, ne } from 'drizzle-orm';
-import { loadSettings, type StreamerConfig } from '../../config.ts';
+import { isFootage, loadSettings, type StreamerConfig } from '../../config.ts';
 import type { Db } from '../../db/client.ts';
 import { clips, moments, sources } from '../../db/schema.ts';
 import { logger } from '../../log.ts';
@@ -119,14 +119,19 @@ export async function generateTitle(transcript: string, streamer: string, model:
   return out;
 }
 
+/** Campaign notes as title context (footage only: a streamer's notes are rules, not facts about the video). */
+export const briefOf = (cfg: StreamerConfig): string[] => (isFootage(cfg) ? ((cfg.campaign?.rules?.notes ?? []) as unknown[]).map(String) : []);
+
 /** Too little speech to title from words: the title then comes from frames (silent product demos, bloxclips). */
 export const fewWords = (t: string | null | undefined) => !t || t.split(' ').length < 8;
 const SILENT = '(Nobody speaks in this clip. The images are frames from it, in order: title what visibly happens or gets built, using only what you see. No person is on screen: do not use any name as if it were a person.)';
 
 /** Title + hook for a transcript, or null (then publish uses fallbackTitle). Runs before the final encode so the hook is burned in. */
-export async function makeTitle(said: string | null, streamer: string, style: TitleStyle, kind: Kind = 'gaming', images: string[] = [], taken: string[] = []): Promise<(TitleOut & { style: TitleStyle }) | null> {
+export async function makeTitle(said: string | null, streamer: string, style: TitleStyle, kind: Kind = 'gaming', images: string[] = [], taken: string[] = [], brief: string[] = []): Promise<(TitleOut & { style: TitleStyle }) | null> {
   if (fewWords(said) && !images.length) return null;
-  const transcript = fewWords(said) ? `${SILENT}${said ? ` Words heard: ${said}` : ''}` : said!;
+  const transcript = (fewWords(said) ? `${SILENT}${said ? ` Words heard: ${said}` : ''}` : said!)
+    // the campaign brief names the product or show (bloxclips: ForgeGUI, an AI Roblox builder), so titles say what it really is
+    + (brief.length && kind !== 'music' ? `\n\n(Campaign brief, background only: ${brief.join('; ').slice(0, 700)}. Use a product or show name from it when the clip shows it; never invent facts.)` : '');
   stopWhisper(); // Whisper and the LLM don't both fit in 12 GB VRAM; Whisper restarts on the next render
   try {
     const model = loadSettings().titles?.model ?? 'gemma4:12b';
@@ -156,7 +161,7 @@ export async function titleClip(db: Db, { clipId, keepHook = false, quiet = fals
   const song = kind === 'music';
   const dur = clip.durationSec ?? 20;
   const images = (song || fewWords(clip.transcript)) && existsSync(clip.filePath) ? await frames(clip.filePath, dur, 360, [0.2, 0.5, 0.8].map((f) => dur * f)).catch(() => []) : [];
-  const t = await makeTitle(song ? songContext(source.url, cfg, clip.transcript ?? '') : clip.transcript, cfg.name, pickStyle(styleStats(db)), kind, images, takenTitles(db, source.streamerId, clipId));
+  const t = await makeTitle(song ? songContext(source.url, cfg, clip.transcript ?? '') : clip.transcript, cfg.name, pickStyle(styleStats(db)), kind, images, takenTitles(db, source.streamerId, clipId), briefOf(cfg));
   if (t) db.update(clips).set({ title: t.title, ...(keepHook && clip.hook ? {} : { hook: t.hook }), titleStyle: t.style }).where(eq(clips.id, clipId)).run();
   if (notify) enqueue(db, 'review.notify', { clipId });
 }
