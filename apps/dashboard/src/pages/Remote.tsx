@@ -11,10 +11,10 @@ const site = (u: string) => { try { const h = new URL(u).hostname.replace(/^www\
 export function Remote() {
   const [tabs, setTabs] = useState<Tab[] | null>(null), [id, setId] = useState(''), [img, setImg] = useState(''), [text, setText] = useState('');
   const [zoom, setZoom] = useState(1), [panning, setPanning] = useState(false), [full, setFull] = useState(false), view = useRef<number[] | undefined>(undefined);
-  const toast = useToast(), busy = useRef(false), drag = useRef<{ t0: number; view?: number[]; pending: number[][]; timer: number } | null>(null), queue = useRef(Promise.resolve());
+  const toast = useToast(), busy = useRef(false), drag = useRef<{ t0: number; view?: number[]; pending: number[][]; timer: number } | null>(null), queue = useRef(Promise.resolve()), reload = useRef(() => {}), lastErr = useRef(0);
 
   useEffect(() => {
-    const load = () => fetch('/api/remote/tabs', { headers: H }).then((r) => r.json()).then((t: Tab[]) => { setTabs(t); setId((cur) => t.find((x) => x.captcha && x.id !== cur && !t.find((y) => y.id === cur)?.captcha)?.id ?? (t.some((x) => x.id === cur) ? cur : t[0]?.id ?? '')); }).catch(() => setTabs([]));
+    const load = reload.current = () => fetch('/api/remote/tabs', { headers: H }).then((r) => r.json()).then((t: Tab[]) => { setTabs(t); setId((cur) => t.find((x) => x.captcha && x.id !== cur && !t.find((y) => y.id === cur)?.captcha)?.id ?? (t.some((x) => x.id === cur) ? cur : t[0]?.id ?? '')); }).catch(() => setTabs([]));
     load(); const t = setInterval(load, 5000); return () => clearInterval(t);
   }, []);
 
@@ -33,7 +33,11 @@ export function Remote() {
 
   // In order, one at a time: a release must never overtake the moves before it.
   const send = (e: object, v = view.current) => (queue.current = queue.current.then(() => post(`/api/remote/${id}/input`, { ...e, view: v })
-    .catch((err) => toast({ text: `That did not reach the browser: ${(err as Error).message}`, tone: 'down' }))));
+    .catch((err) => {
+      const msg = (err as Error).message;
+      if (/tab gone/.test(msg)) { if (drag.current) clearInterval(drag.current.timer); drag.current = null; return reload.current(); } // the bot reopened its browser: jump to the new tab, no error
+      if (Date.now() - lastErr.current > 4000) { lastErr.current = Date.now(); toast({ text: `That did not reach the browser: ${msg}`, tone: 'down' }); } // once, not per finger move
+    })));
   // Live, like a real mouse: the button goes down at the touch, moves stream every ~60 ms while the finger slides
   // (the page follows along), and it comes up at release. A touch without a slide is a plain click.
   const at = (ev: React.PointerEvent<HTMLImageElement>, t0 = drag.current?.t0 ?? ev.timeStamp) => {
