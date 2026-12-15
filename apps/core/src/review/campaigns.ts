@@ -1,9 +1,9 @@
 // Campaigns page: paste a brief, Ollama reads it, the owner checks the form, saves to streamers.yaml.
 // "On" first runs the study (progress bar); "Make clips" unlocks when the study is done.
 import { footageLinks } from '../modules/watcher/footage.ts';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parseDocument } from 'yaml';
 import { campaignOpen, GENRES, type Genre, loadSettings, type StreamerConfig } from '../config.ts';
 import type { Db } from '../db/client.ts';
@@ -209,6 +209,31 @@ export function update(name: string, patch: Partial<StreamerConfig> | StreamerCo
   if (i < 0) (doc.get('streamers') as { add: (n: unknown) => void }).add(doc.createNode(patch));
   else for (const [k, v] of Object.entries(patch)) doc.setIn(['streamers', i, k], doc.createNode(v));
   writeFileSync(file(), doc.toString());
+}
+
+/** Off and over: submissions closed, or the end date is 3+ days past. These can leave streamers.yaml. */
+export const endedNames = (list: StreamerConfig[], now = new Date()) => list.filter((s) => s.campaign && s.enabled !== true
+  && (s.campaign.closed === true || new Date(s.campaign.endsAt).getTime() + 4 * 86_400_000 < now.getTime())).map((s) => s.name);
+
+/** Moves campaigns out of streamers.yaml into streamers.archive.yaml (kept, not loaded), so lists stay short. */
+export function archive(names: string[]): string[] {
+  if (!names.length) return [];
+  const doc = loadDoc(), seq = doc.get('streamers') as { items: { toJSON: () => { name?: string } }[] };
+  const archFile = join(dirname(file()), 'streamers.archive.yaml');
+  const arch = existsSync(archFile) ? parseDocument(readFileSync(archFile, 'utf8')) : parseDocument('# Ended campaigns, moved here from streamers.yaml. Not loaded; move one back to use it again.\nstreamers: []\n');
+  const moved: string[] = [];
+  for (let i = seq.items.length - 1; i >= 0; i--) {
+    const name = seq.items[i].toJSON()?.name;
+    if (!name || !names.includes(name)) continue;
+    const into = arch.get('streamers') as { add: (n: unknown) => void; flow?: boolean };
+    into.flow = false; // the starter file says [] (inline); keep the moved entries readable like streamers.yaml
+    into.add(seq.items[i]);
+    seq.items.splice(i, 1);
+    moved.push(name);
+  }
+  writeFileSync(archFile, arch.toString()); // archive first: a crash in between leaves a copy, never a loss
+  writeFileSync(file(), doc.toString());
+  return moved;
 }
 
 /** Sets single campaign fields in place, so the comments in streamers.yaml stay. */

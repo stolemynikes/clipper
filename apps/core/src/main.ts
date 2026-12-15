@@ -13,6 +13,7 @@ import { watchYoutube } from './modules/watcher/youtube.ts';
 import { watchOnce } from './modules/watcher/watcher.ts';
 import { runWorker } from './queue/worker.ts';
 import { alertFailure, bark, isOff, isPaused, notifyReview } from './review/review.ts';
+import { allStreamers, archive, endedNames } from './review/campaigns.ts';
 import { judgeClip, presortClip } from './modules/judge/judge.ts';
 import { learnDue, learnOnce } from './modules/learner/weights.ts';
 import { startReviewServer } from './review/server.ts';
@@ -84,7 +85,7 @@ await Promise.all([
     { signal: ac.signal, paused: () => practiceHeld() || playing() || (!isPaused() && liveBusy(db)), onFinalFailure: practiceFailed }),
   runWorker(db, { 'review.notify': (p) => notifyReview(db, p) }, opts),
   // Owner's Discover/Join buttons on the dashboard: run even while Snip is paused (one CR tab, one command at a time).
-  runWorker(db, { 'campaign.discover': async () => { await discoverAll(); enqueue(db, 'campaign.classify', {}, { maxAttempts: 1 }); }, 'campaign.join': (p) => joinJob(db, p as { id: string }) }, { signal: ac.signal, paused: () => false, onFinalFailure: alertFailure }),
+  runWorker(db, { 'campaign.discover': async () => { await discoverAll(); const gone = archive(endedNames(allStreamers())); if (gone.length) log.info(`archived ended campaigns: ${gone.join(', ')}`); enqueue(db, 'campaign.classify', {}, { maxAttempts: 1 }); }, 'campaign.join': (p) => joinJob(db, p as { id: string }) }, { signal: ac.signal, paused: () => false, onFinalFailure: alertFailure }),
   // Own loop: the first sort of ~200 campaigns takes a while and must not hold the Join button.
   runWorker(db, { 'campaign.classify': () => classifyJob() }, { signal: ac.signal, paused: () => false, onFinalFailure: alertFailure }),
   runWorker(db, { 'clip.publish': (p) => publishClip(db, p), 'post.submit': (p) => askSubmit(db, p), 'post.track': () => trackOnce(db) }, opts),

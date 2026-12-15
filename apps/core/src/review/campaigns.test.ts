@@ -88,3 +88,16 @@ test('toEntry: footage genre is kept, an unknown one throws', () => {
   assert.equal(toEntry(f).genre, undefined);
   assert.throws(() => toEntry({ ...f, genre: 'x' }), /Kind of video/);
 });
+
+test('endedNames: off campaigns that closed or ended 3+ days ago; never an enabled one', async () => {
+  const { endedNames } = await import('./campaigns.ts');
+  const c = (endsAt: string, extra = {}) => ({ platform: 'content_rewards', ratePer1k: 1, maxPerClip: 1, endsAt, ...extra });
+  const list = [
+    { name: 'old', campaign: c('2026-11-30') },
+    { name: 'recent', campaign: c('2026-12-13') },
+    { name: 'closed', campaign: c('2027-01-01', { closed: true }) },
+    { name: 'on', enabled: true, campaign: c('2026-11-30') },
+    { name: 'nocamp' },
+  ] as any;
+  assert.deepEqual(endedNames(list, new Date('2026-12-15')), ['old', 'closed']);
+});
