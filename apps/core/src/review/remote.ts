@@ -15,24 +15,43 @@ const tabs = async (): Promise<Tab[]> => (await Promise.all(PORTS.map(async (por
   catch { return []; } // no Chrome on this port
 }))).flat();
 
-/** Runs CDP calls on one tab over a short-lived socket; returns the last result. */
+type Conn = { ws: WebSocket; open: Promise<unknown>; seq: number; wait: Map<number, (m: any) => void>; idle?: ReturnType<typeof setTimeout> };
+const conns = new Map<string, Conn>();
+
+/** One socket per tab, kept open while the owner works in it: Chrome lets go of a held mouse button when the
+ * socket that pressed it closes, so a drag over several requests needs the same socket throughout. */
+async function conn(id: string): Promise<Conn> {
+  let c = conns.get(id);
+  if (!c) {
+    const tab = (await tabs()).find((t) => t.id === id);
+    if (!tab) throw new Error('tab gone');
+    const ws = new WebSocket(tab.webSocketDebuggerUrl!), wait = new Map<number, (m: any) => void>();
+    c = { ws, wait, seq: 0, open: new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('cdp connect failed')); }) };
+    ws.onmessage = (e) => { const m = JSON.parse(String(e.data)); wait.get(m.id)?.(m); };
+    ws.onclose = () => { conns.delete(id); for (const f of wait.values()) f({ error: { message: 'tab gone' } }); };
+    conns.set(id, c);
+  }
+  clearTimeout(c.idle);
+  const cur = c;
+  cur.idle = setTimeout(() => cur.ws.close(), 60_000); // nobody looking for a minute: let go
+  try { await cur.open; } catch (e) { conns.delete(id); throw e; }
+  return cur;
+}
+
+/** Runs CDP calls on one tab in order; returns the last result. */
 async function cdp(id: string, calls: [string, any?][]): Promise<any> {
-  const tab = (await tabs()).find((t) => t.id === id);
-  if (!tab) throw new Error('tab gone');
-  const ws = new WebSocket(tab.webSocketDebuggerUrl!);
-  try {
-    await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('cdp connect failed')); });
-    let last: any;
-    for (const [i, [method, params]] of calls.entries()) {
-      if (method === 'wait') { await new Promise((ok) => setTimeout(ok, params.ms)); continue; } // drag timing, not a CDP call
-      last = await new Promise((ok, no) => {
-        const t = setTimeout(() => no(new Error(`${method} timed out`)), 8000);
-        ws.onmessage = (e) => { const m = JSON.parse(String(e.data)); if (m.id !== i + 1) return; clearTimeout(t); m.error ? no(new Error(m.error.message)) : ok(m.result); };
-        ws.send(JSON.stringify({ id: i + 1, method, params: params ?? {} }));
-      });
-    }
-    return last;
-  } finally { ws.close(); }
+  const c = await conn(id);
+  let last: any;
+  for (const [method, params] of calls) {
+    if (method === 'wait') { await new Promise((ok) => setTimeout(ok, params.ms)); continue; } // drag timing, not a CDP call
+    const n = ++c.seq;
+    last = await new Promise((ok, no) => {
+      const t = setTimeout(() => { c.wait.delete(n); no(new Error(`${method} timed out`)); }, 8000);
+      c.wait.set(n, (m) => { clearTimeout(t); c.wait.delete(n); m.error ? no(new Error(m.error.message)) : ok(m.result); });
+      c.ws.send(JSON.stringify({ id: n, method, params: params ?? {} }));
+    });
+  }
+  return last;
 }
 
 let lastPush = 0; // one push per two minutes, also when several bots get stuck at once
