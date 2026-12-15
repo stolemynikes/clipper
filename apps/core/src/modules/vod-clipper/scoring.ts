@@ -6,16 +6,19 @@ export interface ViewerClip { offset: number; duration: number } // Twitch Clips
 
 export interface ScoringConfig {
   windowSec: number;
-  perHour?: number; // moments per hour of VOD (default 4), clamped to MIN_N..MAX_N
+  perHour?: number; // moments per hour of VOD (default 2), clamped to MIN_N..MAX_N
   leadInSec: [number, number];
   tailSec?: number; // keep this long after the peak window, so the reaction is in the clip
   weights: { chatRate: number; emoteScore: number; viewerClipHits: number; audioPeak: number };
   emotes: Record<string, number>;
 }
 
-const MIN_N = 5, MAX_N = 20;
+// Owner kept 5 of 195 clips (2026-12-15): fewer, stronger moments per VOD save review time.
+const MIN_N = 3, MAX_N = 8;
+/** A window must beat the stream's normal level clearly; a score near 0 is noise, not a moment. */
+export const MIN_SCORE = 1.5;
 /** How many moments a VOD gets: long streams have more good moments, but not unlimited. */
-export const momentCount = (durationSec: number, perHour = 4) => Math.min(MAX_N, Math.max(MIN_N, Math.round(perHour * durationSec / 3600)));
+export const momentCount = (durationSec: number, perHour = 2) => Math.min(MAX_N, Math.max(MIN_N, Math.round(perHour * durationSec / 3600)));
 
 export interface ClipLimits { minSec: number; maxSec: number }
 
@@ -79,7 +82,7 @@ export function pickMoments(input: ScoreInput, cfg: ScoringConfig, limits: ClipL
   const w = cfg.windowSec;
   const windows = scoreWindows(input, cfg);
   const len = Math.min(limits.maxSec, Math.max(limits.minSec, cfg.leadInSec[1] + w));
-  const order = windows.map((x, i) => ({ ...x, i })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
+  const order = windows.map((x, i) => ({ ...x, i })).filter((x) => x.score >= MIN_SCORE).sort((a, b) => b.score - a.score);
   const picked: Moment[] = [];
   const topN = momentCount(input.allowed ? input.allowed.reduce((s, [a, b]) => s + b - a, 0) : input.durationSec, cfg.perHour);
 
