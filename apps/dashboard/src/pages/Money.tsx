@@ -10,19 +10,20 @@ const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 's
 
 export function Earnings() {
   const { data, isLoading, error } = useEarnings();
-  const rows = useMore(data?.campaigns ?? [], 25), pays = useMore(data?.payouts ?? [], 25);
+  // Only campaigns with posts, views or money: eleven rows of $0 say nothing.
+  const rows = useMore((data?.campaigns ?? []).filter((c) => c.posts || c.views || c.earned || c.paid), 25), pays = useMore(data?.payouts ?? [], 25);
   if (error) return <Down title="Earnings" />;
   if (isLoading || !data) return <Loading title="Earnings" />;
   return (
     <Page kicker="Estimates come from views; paid is what campaigns sent" title="Earnings">
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 shrink-0">
-        <Stat label="Estimated so far" sub="From views, before the campaign checks them"><Counter value={data.estimated} format={money} /></Stat>
+      <div className="grid grid-cols-3 gap-2 md:gap-4 shrink-0">
+        <Stat label="Estimated"><Counter value={data.estimated} format={money} /></Stat>
         <Stat label="Paid out"><span className={data.paid > 0 ? 'text-up' : ''}><Counter value={data.paid} format={money} /></span></Stat>
-        <Stat label="Waiting for payment"><Counter value={data.pending} format={money} /></Stat>
+        <Stat label="Waiting"><Counter value={data.pending} format={money} /></Stat>
       </div>
       <div className="flex flex-col md:flex-row gap-6 md:flex-1 md:min-h-0">
         <section className="card !p-0 flex flex-col flex-1 min-w-0 md:min-h-0 overflow-hidden">
-          {data.campaigns.length ? <>
+          {rows.shown.length ? <>
             <div className="scroll flex-1 min-h-0">
               <table className="tbl">
                 <thead><tr><th>Campaign</th><th className="r hidden md:table-cell">Clips</th><th className="r hidden md:table-cell">Views</th><th className="r">Estimated</th><th className="r">Paid</th></tr></thead>

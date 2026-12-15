@@ -45,11 +45,11 @@ function Now({ d }: { d: L }) {
 function Kind({ k }: { k: LearningKind }) {
   const ready = k.top >= k.need && k.flop >= k.need;
   return (
-    <section className="card flex flex-col gap-4">
+    <section className="card flex flex-col gap-2 md:gap-4">
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1 min-w-0">
           <h2 className="text-lg font-semibold">{k.label}</h2>
-          <p className="text-sm text-m">Compares popular Shorts with weak Shorts from the same channels. Last study {ago(k.last)}.</p>
+          <p className="text-sm text-m">Popular vs weak Shorts · studied {ago(k.last).toLowerCase()}</p>
         </div>
         <span className="kicker shrink-0">{ready ? 'In use' : 'Collecting'}</span>
       </div>

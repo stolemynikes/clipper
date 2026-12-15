@@ -122,9 +122,9 @@ export const Empty = ({ icon, title, text }: { icon: string; title: string; text
 export const Skeleton = ({ className = '' }: { className?: string }) => <div className={`skel ${className}`} aria-hidden />;
 
 export const Stat = ({ label, children, sub }: { label: string; children: ReactNode; sub?: ReactNode }) => (
-  <div className="card flex flex-col gap-2">
+  <div className="card !p-3 md:!p-5 flex flex-col gap-1 md:gap-2 min-w-0">
     <span className="text-sm text-m">{label}</span>
-    <span className="text-[28px] font-semibold leading-none">{children}</span>
+    <span className="text-[22px] md:text-[28px] font-semibold leading-none">{children}</span>
     {sub ? <span className="text-xs text-f">{sub}</span> : null}
   </div>
 );
