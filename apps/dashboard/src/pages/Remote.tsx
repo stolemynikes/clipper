@@ -8,7 +8,7 @@ const H = { 'x-clipper': '1' }; // the server refuses /api/remote without it, GE
 /** Needs you: the CR Chrome tab live on the phone. Tap the picture to click, type below; the bot never does captchas or logins itself. */
 export function Remote() {
   const [tabs, setTabs] = useState<Tab[] | null>(null), [id, setId] = useState(''), [img, setImg] = useState(''), [text, setText] = useState('');
-  const toast = useToast(), busy = useRef(false);
+  const toast = useToast(), busy = useRef(false), drag = useRef<{ t0: number; path: number[][] } | null>(null);
 
   useEffect(() => {
     const load = () => fetch('/api/remote/tabs', { headers: H }).then((r) => r.json()).then((t: Tab[]) => { setTabs(t); setId((cur) => t.some((x) => x.id === cur) ? cur : t[0]?.id ?? ''); }).catch(() => setTabs([]));
@@ -29,9 +29,18 @@ export function Remote() {
   }, [id]);
 
   const send = (e: object) => post(`/api/remote/${id}/input`, e).catch((err) => toast({ text: `That did not reach the browser: ${(err as Error).message}`, tone: 'down' }));
-  const tap = (ev: React.MouseEvent<HTMLImageElement>) => {
-    const r = ev.currentTarget.getBoundingClientRect();
-    send({ type: 'tap', x: (ev.clientX - r.left) / r.width, y: (ev.clientY - r.top) / r.height });
+  // One finger: a short touch is a tap, a move is a drag (slider captchas), replayed with the finger's own timing.
+  const at = (ev: React.PointerEvent<HTMLImageElement>) => {
+    const r = ev.currentTarget.getBoundingClientRect(), d = drag.current!;
+    return [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)), Math.round(ev.timeStamp - d.t0)];
+  };
+  const down = (ev: React.PointerEvent<HTMLImageElement>) => { ev.currentTarget.setPointerCapture(ev.pointerId); drag.current = { t0: ev.timeStamp, path: [] }; drag.current.path.push(at(ev)); };
+  const move = (ev: React.PointerEvent<HTMLImageElement>) => { const d = drag.current; if (d && ev.timeStamp - d.t0 - d.path[d.path.length - 1][2] >= 16) d.path.push(at(ev)); };
+  const up = (ev: React.PointerEvent<HTMLImageElement>) => {
+    const d = drag.current; if (!d) return; drag.current = null; d.path.push(at(ev));
+    const r = ev.currentTarget.getBoundingClientRect(), [x0, y0] = d.path[0], [x1, y1] = d.path[d.path.length - 1];
+    const far = Math.hypot((x1 - x0) * r.width, (y1 - y0) * r.height) > 8;
+    send(far ? { type: 'drag', path: d.path.length > 300 ? [...d.path.filter((_, i) => i % Math.ceil(d.path.length / 299) === 0), d.path[d.path.length - 1]] : d.path } : { type: 'tap', x: x0, y: y0 });
   };
 
   if (tabs === null) return <Page title="Needs you"><div className="card flex flex-1"><Empty icon="clock" title="Looking for the browser…" text="" /></div></Page>;
@@ -39,9 +48,9 @@ export function Remote() {
   return (
     <Page title="Needs you" right={tabs.length > 1 ? <select className="btn" aria-label="Browser tab" value={id} onChange={(e) => setId(e.target.value)}>{tabs.map((t) => <option key={t.id} value={t.id}>{t.title || t.url}</option>)}</select> : null}>
       <div className="flex flex-col gap-3 min-h-0 flex-1">
-        <p className="text-m text-sm">Tap the picture to click. Type below to send text. Solve the captcha or log in yourself; Snip goes on after.</p>
+        <p className="text-m text-sm">Tap the picture to click, drag on it to slide. Type below to send text. Solve the captcha or log in yourself; Snip goes on after.</p>
         <div className="card !p-0 overflow-auto min-h-0 flex-1 flex items-start justify-center bg-black">
-          {img ? <img src={img} alt="Live view of the browser tab" onClick={tap} className="w-full h-auto cursor-pointer select-none" draggable={false} /> : <span className="p-6 text-m">Loading…</span>}
+          {img ? <img src={img} alt="Live view of the browser tab" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; }} className="w-full h-auto cursor-pointer select-none touch-none" draggable={false} /> : <span className="p-6 text-m">Loading…</span>}
         </div>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text) send({ type: 'text', text }).then(() => setText('')); }}>
           <input className="flex-1 min-w-0 rounded-[12px] bg-s border border-line px-4 min-h-12" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type into the page" aria-label="Text to type" autoComplete="off" />

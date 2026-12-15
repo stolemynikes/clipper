@@ -10,4 +10,7 @@ test('inputCalls maps phone taps, keys and text to CDP input', () => {
   assert.throws(() => inputCalls({ type: 'key', key: 'F12' }, 1, 1)); // only the few keys the page offers
   assert.equal((inputCalls({ type: 'text', text: 'x'.repeat(900) }, 1, 1)[0][1] as any).text.length, 500);
   assert.equal((inputCalls({ type: 'scroll', dy: 99999 }, 100, 100)[0][1] as any).deltaY, 3000);
+  const drag = inputCalls({ type: 'drag', path: [[0.1, 0.5, 0], [0.5, 0.5, 40], [0.9, 0.5, 1000]] }, 1000, 100);
+  assert.deepEqual(drag.map(([m, p]: any) => m === 'wait' ? p.ms : `${p.type}@${p.x}`), ['mouseMoved@100', 'mousePressed@100', 40, 'mouseMoved@500', 200, 'mouseMoved@900', 'mouseReleased@900']);
+  assert.throws(() => inputCalls({ type: 'drag', path: [[0.1, 0.5, 0]] }, 1000, 100));
 });

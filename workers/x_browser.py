@@ -66,7 +66,7 @@ def upload(account: str, job_file: str, dry: bool) -> dict:
     with sync_playwright() as pw:
         try:
             ctx = pw.chromium.launch_persistent_context(str(profile_dir), channel="chrome", headless=False, no_viewport=True,
-                                                        args=["--start-maximized", "--no-first-run"])
+                                                        args=["--start-maximized", "--no-first-run", f"--remote-debugging-port={9340 + int(account)}"])  # Needs you page (remote.ts accountPort)
         except Exception:
             fail("this account's Chrome is already open; close that window and try again")
         try:

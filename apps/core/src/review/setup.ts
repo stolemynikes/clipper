@@ -12,6 +12,7 @@ import type { Db } from '../db/client.ts';
 import { accounts, posts, streamers } from '../db/schema.ts';
 import { paths } from '../env.ts';
 import { logger } from '../log.ts';
+import { accountPort } from './remote.ts';
 
 const log = logger('setup');
 export type Platform = 'youtube' | 'tiktok'; // platforms with our own OAuth app
@@ -264,7 +265,7 @@ export async function setupRoute(db: Db, req: IncomingMessage, res: ServerRespon
     const exe = CHROME.find(existsSync);
     if (!exe) return (text(res, 500, 'Chrome is not installed on the PC.'), true);
     // Own profile per account, so the owner logs in once and it stays logged in. The owner types the password; Snip never does.
-    spawn(exe, [`--user-data-dir=${join(paths.dataDir, 'accounts', `${a.id}-chrome`)}`, '--no-first-run', '--start-maximized', (url.searchParams.has('signup') ? SIGNUP : LOGIN)[a.platform]], { detached: true, stdio: 'ignore' }).unref();
+    spawn(exe, [`--user-data-dir=${join(paths.dataDir, 'accounts', `${a.id}-chrome`)}`, `--remote-debugging-port=${accountPort(a.id)}`, '--no-first-run', '--start-maximized', (url.searchParams.has('signup') ? SIGNUP : LOGIN)[a.platform]], { detached: true, stdio: 'ignore' }).unref();
     log.info(`opened ${url.searchParams.has('signup') ? 'signup' : 'login'} window for account ${a.id}`);
     return (res.writeHead(204).end(), true);
   }
