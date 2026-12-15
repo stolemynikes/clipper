@@ -112,7 +112,7 @@ function overview(db: Db) {
   return {
     paused: st.paused, study: !isOff('study'), learning: !isOff('learn'), practice: isPractice(), claude: !isOff('claude'), working: sum(st.jobs, 'queued', 'running'), failed: sum(st.jobs, 'failed'),
     autoPost: loadSettings().publish?.auto !== false, // Review button: "Keep and post" only when keeping really posts
-    toReview: sum(st.clips, 'pending_review'), toDecide: proposals().filter((p) => (p.status === 'testing' || p.status === 'ready') && (p.untested || p.pairs.length >= MIN_PAIRS)).length, toPost: ready(db).filter((c) => !c.accounts.length || c.accounts.some((a) => !a.posted)).length, kept: sum(st.clips, 'approved', 'posted'), skipped: sum(st.clips, 'rejected'),
+    toReview: (() => { const live = new Set(allStreamers().map((s) => s.name)); return pendingClips(db).filter((x) => live.has(x.streamer.name)).length; })(), // same list Review shows toDecide: proposals().filter((p) => (p.status === 'testing' || p.status === 'ready') && (p.untested || p.pairs.length >= MIN_PAIRS)).length, toPost: ready(db).filter((c) => !c.accounts.length || c.accounts.some((a) => !a.posted)).length, kept: sum(st.clips, 'approved', 'posted'), skipped: sum(st.clips, 'rejected'),
     posted: posts.length, postedThisWeek: posts.filter((p) => (p.postedAt ?? 0) >= week).length,
     views, earned, earnedSeries, viewsSeries, earnedWeek: earned - wk.earned, viewsWeek: views - wk.views, viewsPrevWeek: wk.views - wk2.views,
     reviewFrom: [...new Set(pending.map((r) => r.streamer.name))], reviewIds: pending.slice(0, 3).map((r) => r.clip.id),
@@ -126,7 +126,8 @@ function review(db: Db) {
   const best = bestScores(db), busy = swapping(db), camps = new Map(allStreamers().map((s) => [s.name, s])), on = loadSettings().platforms;
   const rank = (c: { claude: Suggestion | null; snip: Suggestion | null }) => (c.claude?.verdict === 'keep' ? 2 : 0) + (c.snip?.verdict === 'keep' ? 1 : 0)
     - (c.claude?.verdict === 'skip' && c.snip?.verdict === 'skip' ? 1 : 0); // suggested keeps first, double skips last
-  return pendingClips(db).map(({ clip, moment, source, streamer }) => {
+  // archived campaign (moved out of streamers.yaml): its clips can't be posted, so they leave Review (records stay)
+  return pendingClips(db).filter(({ streamer }) => camps.has(streamer.name)).map(({ clip, moment, source, streamer }) => {
     const sig = (moment.signals ?? {}) as Record<string, number>, cfg = camps.get(streamer.name), c = cfg?.campaign;
     const platforms = (Array.isArray(c?.rules?.platforms) ? c.rules.platforms : []).map(String).filter((p) => on[p as keyof typeof on]);
     // What each post will say under the video: TikTok/IG caption, YouTube description (its title is the clip title).
