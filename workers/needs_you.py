@@ -38,10 +38,10 @@ def wait_if_captcha(page, limit_s: int = 900) -> None:
     if not showing(page):
         return
     push(f"Captcha on {page.url.split('/')[2] if '//' in page.url else 'a page'}: solve it on the Needs you page.")
-    end = time.time() + limit_s
+    end, gone = time.time() + limit_s, 0
     while time.time() < end:
         time.sleep(3)
-        if not showing(page):
-            time.sleep(2)  # let the site finish after the solve
+        gone = 0 if showing(page) else gone + 1
+        if gone >= 3:  # gone for ~9 s: TikTok hides the box for a moment while it loads the next puzzle
             return
     raise SystemExit(json.dumps({"error": "captcha not solved in time"}))
