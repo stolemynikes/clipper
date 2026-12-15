@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 /** Skip reasons, same keys as SKIP_REASONS in apps/core/src/review/review.ts. */
 export const SKIPS: Record<string, string> = { nothing: 'Nothing happens', layout: 'Bad layout', captions: 'Captions in the way', start: 'Slow start', length: 'Too long', rules: 'Breaks campaign rules' };
-import { ago, PLATFORM, post, useReview, type ReviewClip } from '../api.ts';
+import { ago, PLATFORM, post, useOverview, useReview, type ReviewClip } from '../api.ts';
 import { Empty, Icon, Page, Skeleton, useToast } from '../ui.tsx';
 
 const why = (r: string) => /clipped/.test(r) ? 'scissors' : /[Cc]hat/.test(r) ? 'chat' : /laugh|emote/i.test(r) ? 'smile' : /loud|volume|scream/i.test(r) ? 'volume' : /lower|website|away/i.test(r) ? 'alert' : 'check';
@@ -28,6 +28,7 @@ function Checks({ c }: { c: ReviewClip }) {
 export function Review({ focus }: { focus?: number }) {
   const { data, isLoading, error } = useReview();
   const qc = useQueryClient(), toast = useToast();
+  const auto = useOverview().data?.autoPost ?? false; // posting off: Keep only saves the clip
   const [busy, setBusy] = useState(false), [gone, setGone] = useState<number[]>([]), [skipped, setSkipped] = useState<number | null>(null); // last skipped clip, waiting for an optional reason
   const [only, setOnly] = useState<string | null>(null);
   // Later and tapping Up next only reorder this page; the clip stays pending_review and a reload shows the normal order
@@ -61,11 +62,11 @@ export function Review({ focus }: { focus?: number }) {
       await post(`/clip/${c.id}/${keep ? 'approve' : 'reject'}`);
       setSkipped(keep ? null : c.id);
       setGone((g) => [...g, c.id]);
-      toast({ text: keep ? `Kept ${c.streamer} clip. It goes out next.` : `Skipped ${c.streamer} clip`, tone: keep ? 'up' : 'down' });
+      toast({ text: keep ? (auto ? `Kept ${c.streamer} clip. It goes out next.` : `Kept. It waits under Campaigns, Ready to post.`) : `Skipped ${c.streamer} clip`, tone: keep ? 'up' : 'down' });
       qc.invalidateQueries({ queryKey: ['overview'] });
     } catch { toast({ text: 'That did not work. Try again.', tone: 'down' }); }
     finally { setBusy(false); }
-  }, [c, busy, qc, toast]);
+  }, [c, busy, qc, toast, auto]);
 
   const because = useCallback(async (reason: string) => {
     if (!skipped) return;
@@ -171,7 +172,7 @@ export function Review({ focus }: { focus?: number }) {
             ) : null}
             <button className="btn big" disabled={busy || c.swapping} onClick={() => decide(false)}><Icon name="x" />Skip <span className="kbd hidden md:inline">S</span></button>
             <button className="btn big" disabled={busy || list.length < 2} onClick={defer} aria-label="Later: review this clip at the end"><Icon name="clock" /><span className="hidden md:inline">Later</span> <span className="kbd hidden md:inline">L</span></button>
-            <button className="btn btn-1 big" disabled={busy || c.swapping} onClick={() => decide(true)}><Icon name="check" />Keep and post <span className="kbd hidden md:inline">K</span></button>
+            <button className="btn btn-1 big" disabled={busy || c.swapping} onClick={() => decide(true)}><Icon name="check" />{auto ? 'Keep and post' : 'Keep'} <span className="kbd hidden md:inline">K</span></button>
           </div>
         </div>
       </div>

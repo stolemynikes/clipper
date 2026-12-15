@@ -110,6 +110,7 @@ function overview(db: Db) {
   ].sort((a, b) => b.at - a.at).slice(0, 40);
   return {
     paused: st.paused, study: !isOff('study'), learning: !isOff('learn'), practice: isPractice(), claude: !isOff('claude'), working: sum(st.jobs, 'queued', 'running'), failed: sum(st.jobs, 'failed'),
+    autoPost: loadSettings().publish?.auto !== false, // Review button: "Keep and post" only when keeping really posts
     toReview: sum(st.clips, 'pending_review'), toDecide: proposals().filter((p) => (p.status === 'testing' || p.status === 'ready') && (p.untested || p.pairs.length >= MIN_PAIRS)).length, toPost: ready(db).filter((c) => !c.accounts.length || c.accounts.some((a) => !a.posted)).length, kept: sum(st.clips, 'approved', 'posted'), skipped: sum(st.clips, 'rejected'),
     posted: posts.length, postedThisWeek: posts.filter((p) => (p.postedAt ?? 0) >= week).length,
     views, earned, earnedSeries, earnedWeek: earned - wk.earned, viewsWeek: views - wk.views, viewsPrevWeek: wk.views - wk2.views,
