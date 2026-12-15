@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 /** Skip reasons, same keys as SKIP_REASONS in apps/core/src/review/review.ts. */
 export const SKIPS: Record<string, string> = { nothing: 'Nothing happens', layout: 'Bad layout', captions: 'Captions in the way', start: 'Slow start', length: 'Too long', rules: 'Breaks campaign rules' };
-import { ago, PLATFORM, post, useOverview, useReview, type ReviewClip } from '../api.ts';
+import { ago, PLATFORM, post, useOverview, useReview, type ReviewClip, type Suggestion } from '../api.ts';
 import { Empty, Icon, Page, Skeleton, useToast } from '../ui.tsx';
 
 const why = (r: string) => /clipped/.test(r) ? 'scissors' : /[Cc]hat/.test(r) ? 'chat' : /laugh|emote/i.test(r) ? 'smile' : /loud|volume|scream/i.test(r) ? 'volume' : /lower|website|away/i.test(r) ? 'alert' : 'check';
@@ -40,9 +40,9 @@ export function Review({ focus }: { focus?: number }) {
   const list = left.filter((c) => !pick || c.streamer === pick).sort((a, b) => rank(a.id) - rank(b.id));
   const c = list[0];
   const chips = counts.length > 1 && (
-    <div className="segs self-start flex-wrap" role="group" aria-label="Campaign">
-      <button className="seg" aria-pressed={!pick} onClick={() => setOnly(null)}>All <span className="num text-f">{left.length}</span></button>
-      {counts.map(([n, k]) => <button key={n} className="seg" aria-pressed={pick === n} onClick={() => setOnly(n)}>{n} <span className="num text-f">{k}</span></button>)}
+    <div className="segs self-stretch md:self-start flex-nowrap overflow-x-auto md:flex-wrap shrink-0 [scrollbar-width:none]" role="group" aria-label="Campaign">
+      <button className="seg whitespace-nowrap" aria-pressed={!pick} onClick={() => setOnly(null)}>All <span className="num text-f">{left.length}</span></button>
+      {counts.map(([n, k]) => <button key={n} className="seg whitespace-nowrap" aria-pressed={pick === n} onClick={() => setOnly(n)}>{n} <span className="num text-f">{k}</span></button>)}
     </div>
   );
 
@@ -101,21 +101,16 @@ export function Review({ focus }: { focus?: number }) {
 
   const [sLabel, sTone] = strength(c.strength), total = gone.length + list.length;
   return (
-    <Page kicker={`Clip ${gone.length + 1} of ${total} · ${c.streamer} · made ${ago(c.at).toLowerCase()}, ${new Date(c.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`} title={c.title ?? `${c.streamer} clip`}>
+    <Page compact kicker={`${c.streamer} · ${gone.length + 1} of ${total} · ${ago(c.at).toLowerCase()}`} title={c.title ?? `${c.streamer} clip`}>
       {chips}
-      {([['Claude', c.claude], ['Snip', c.snip]] as const).map(([who, sg]) => sg ? (
-        <div key={who} className={`card !py-2.5 flex items-baseline gap-3 md:max-w-[396px] border-l-4 ${sg.verdict === 'keep' ? '!border-l-[var(--color-up)]' : '!border-l-[var(--color-down)]'}`}>
-          <span className="text-sm font-semibold shrink-0">{who}: {sg.verdict}</span>
-          <span className="text-sm text-m">{sg.note}</span>
-        </div>
-      ) : null)}
+      <Advice claude={c.claude} snip={c.snip} />
       <div className="flex flex-col md:flex-row gap-6 md:flex-1 md:min-h-0">
         <div className="flex flex-col gap-4 md:w-fit md:max-w-[396px] shrink-0 md:min-h-0">
           <div className="relative">
           <AnimatePresence mode="wait">
             <motion.video key={`${c.id}-${c.v}`} src={`/clip/${c.id}.mp4?v=${c.v}`} controls playsInline autoPlay preload="metadata"
               initial={{ opacity: 0, scale: .98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: .12 } }}
-              className={`w-full aspect-[9/16] md:w-auto ${chips ? 'md:h-[min(704px,calc(100vh/var(--z,1)-250px))]' : 'md:h-[min(704px,calc(100vh/var(--z,1)-180px))]'} rounded-[20px] bg-black object-contain border border-line`} />
+              className={`h-[calc(100dvh-390px)] min-h-[280px] w-auto max-w-full mx-auto aspect-[9/16] md:mx-0 ${chips ? 'md:h-[min(704px,calc(100vh/var(--z,1)-250px))]' : 'md:h-[min(704px,calc(100vh/var(--z,1)-180px))]'} rounded-[20px] bg-black object-contain border border-line`} />
           </AnimatePresence>
           {c.swapping ? <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} role="status" className="absolute inset-0 rounded-[20px] bg-bg/70 backdrop-blur-sm flex flex-col items-center justify-center gap-3 text-sm"><span className="spin" style={{ width: 24, height: 24, borderRadius: 12 }} />Making the new layout…</motion.div> : null}
           </div>
@@ -177,5 +172,23 @@ export function Review({ focus }: { focus?: number }) {
         </div>
       </div>
     </Page>
+  );
+}
+
+/** Claude's and Snip's keep/skip advice in one quiet line: agreement says it once, a split shows both. */
+function Advice({ claude, snip }: { claude: Suggestion | null; snip: Suggestion | null }) {
+  const all = ([['Claude', claude], ['Snip', snip]] as const).filter(([, s]) => s) as [string, Suggestion][];
+  if (!all.length) return null;
+  const same = all.length === 2 && all[0][1].verdict === all[1][1].verdict;
+  const rows = same ? [['Claude and Snip', all[0][1]] as [string, Suggestion]] : all;
+  return (
+    <div className="flex flex-col gap-1 md:max-w-[396px] shrink-0">
+      {rows.map(([who, s]) => (
+        <p key={who} className="m-0 text-[14px] leading-snug line-clamp-2">
+          <span className={`font-semibold ${s.verdict === 'keep' ? 'text-[var(--color-up)]' : 'text-[var(--color-down)]'}`}>{who}: {s.verdict === 'keep' ? 'keep' : 'skip'}</span>
+          <span className="text-m"> · {s.note}</span>
+        </p>
+      ))}
+    </div>
   );
 }
