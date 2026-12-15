@@ -102,6 +102,12 @@ export function Review({ focus }: { focus?: number }) {
   return (
     <Page kicker={`Clip ${gone.length + 1} of ${total} · ${c.streamer} · made ${ago(c.at).toLowerCase()}, ${new Date(c.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`} title={c.title ?? `${c.streamer} clip`}>
       {chips}
+      {c.claude ? (
+        <div className={`card !py-2.5 flex items-baseline gap-3 md:max-w-[396px] border-l-4 ${c.claude.verdict === 'keep' ? '!border-l-[var(--color-up)]' : '!border-l-[var(--color-down)]'}`}>
+          <span className="text-sm font-semibold shrink-0">Claude: {c.claude.verdict === 'keep' ? 'keep' : 'skip'}</span>
+          <span className="text-sm text-m">{c.claude.note}</span>
+        </div>
+      ) : null}
       <div className="flex flex-col md:flex-row gap-6 md:flex-1 md:min-h-0">
         <div className="flex flex-col gap-4 md:w-fit md:max-w-[396px] shrink-0 md:min-h-0">
           <div className="relative">

@@ -57,6 +57,14 @@ export function status(db: Db) {
 export const SKIP_REASONS = { nothing: 'Nothing happens', layout: 'Bad layout', captions: 'Captions in the way', start: 'Slow start', length: 'Too long', rules: 'Breaks campaign rules' } as const;
 export type SkipReason = keyof typeof SKIP_REASONS;
 
+/** Claude's pre-sort of a waiting clip: a suggestion shown in Review, the owner still decides (and the match is learned from). */
+export function suggest(db: Db, id: number, verdict: 'keep' | 'skip', note: string): boolean {
+  const clip = getClip(db, id);
+  if (!clip || clip.status !== 'pending_review') return false;
+  db.update(clips).set({ compliance: { ...(clip.compliance as object), claude: { verdict, note: note.slice(0, 200), at: Date.now() } } as any }).where(eq(clips.id, id)).run();
+  return true;
+}
+
 /** Reason for a clip already skipped (asked after the skip, so the owner keeps watching). False if it was not skipped. */
 export function skipReason(db: Db, id: number, reason: SkipReason): boolean {
   const clip = getClip(db, id);

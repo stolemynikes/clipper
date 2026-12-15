@@ -132,6 +132,7 @@ function review(db: Db) {
       strength: rating(moment.score, best.get(source.id) ?? 0, sig.layoutPenalty ?? 0), reasons: reasons(sig),
       warnings: (clip.compliance?.warnings ?? []) as string[], source: `${source.url}?t=${Math.floor(moment.startSec)}s`,
       platforms, captions, tag: cfg?.tag ?? null, maxSec: c?.maxSec ?? null,
+      claude: (clip.compliance?.claude ?? null) as { verdict: 'keep' | 'skip'; note: string } | null,
       look: (clip.compliance?.look ?? null) as string | null, swapping: busy.has(moment.id), v: existsSync(clip.filePath) ? Math.round(statSync(clip.filePath).mtimeMs) : 0, // v: new video after a swap // platforms: only where the publisher posts
     };
   });

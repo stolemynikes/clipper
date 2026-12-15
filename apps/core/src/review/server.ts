@@ -15,7 +15,7 @@ import { apiRoute } from './api.ts';
 import { remoteRoute } from './remote.ts';
 import { saveSetting } from './settings.ts';
 import { CSS, esc } from './style.ts';
-import { bestScores, decide, getClip, skipReason, type SkipReason, rating, pendingClips, type ReviewRow, setOff, setPaused, status, swapLook, type Toggle } from './review.ts';
+import { bestScores, decide, getClip, skipReason, suggest, type SkipReason, rating, pendingClips, type ReviewRow, setOff, setPaused, status, swapLook, type Toggle } from './review.ts';
 import type { Look } from '../modules/editor/look.ts';
 import { isPractice, setPractice } from '../modules/practice/practice.ts';
 import { enqueue } from '../queue/queue.ts';
@@ -143,6 +143,8 @@ function route(db: Db, req: IncomingMessage, res: ServerResponse) {
   if (po) return res.writeHead(switchProposal(po[1], po[2] === 'off') ? 204 : 409).end();
   const act = /^\/clip\/(\d+)\/(approve|reject)$/.exec(url.pathname);
   if (act) return res.writeHead(decide(db, Number(act[1]), act[2] === 'approve') ? 204 : 409).end();
+  const sg = /^\/clip\/(\d+)\/suggest\/(keep|skip)$/.exec(url.pathname);
+  if (sg) return void body(req).then((b) => res.writeHead(suggest(db, Number(sg[1]), sg[2] as 'keep' | 'skip', String(b.note ?? '')) ? 204 : 409).end(), () => res.writeHead(400).end());
   const why = /^\/clip\/(\d+)\/reason\/(nothing|layout|captions|start|length|rules)$/.exec(url.pathname);
   if (why) return res.writeHead(skipReason(db, Number(why[1]), why[2] as SkipReason) ? 204 : 409).end();
   const lk = /^\/clip\/(\d+)\/look\/(zoom|whole)$/.exec(url.pathname);
